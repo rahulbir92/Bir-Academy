@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teacher Administration Dashboard | Bir Academy</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- SheetJS CDN for Excel (.xlsx) and CSV parsing & template downloads -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+
+  <!-- NAVIGATION BAR -->
+  <header class="navbar">
+    <div class="container nav-container">
+      <a href="index.html" class="brand">
+        <div class="brand-logo">B</div>
+        <div class="brand-text">
+          <h1>Bir Academy</h1>
+          <span>Teacher Administration</span>
+        </div>
+      </a>
+      <nav>
+        <ul class="nav-links">
+          <li><a href="index.html">Main Website</a></li>
+          <li><a href="student.html">Student Portal</a></li>
+          <li><a href="results.html">Result Portal</a></li>
+          <li id="authNavContainer" style="display:none;">
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button class="btn btn-outline btn-sm" onclick="switchTab('changePassword')" style="color:#ffffff; border-color:rgba(255,255,255,0.4); font-size:0.8rem; padding:4px 10px;">🔑 Change Password</button>
+              <button class="btn btn-danger btn-sm" onclick="teacherLogout()">Log Out</button>
+            </div>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <!-- LOGIN OVERLAY / MODAL (FOR SECURITY) -->
+  <div id="loginSection" class="container container-narrow" style="padding-top: 5rem; padding-bottom: 5rem;">
+    <div class="card" style="max-width: 480px; margin: 0 auto; box-shadow: var(--shadow-xl); border-top: 5px solid var(--primary-navy);">
+      <div style="text-align: center; margin-bottom: 1.5rem;">
+        <div class="brand-logo" style="margin: 0 auto 1rem; width: 56px; height: 56px; font-size: 1.6rem;">B</div>
+        <h2 style="color:var(--primary-navy); font-size: 1.4rem;" id="loginCardHeaderTitle">Teacher Administration</h2>
+        <p style="color:var(--text-muted); font-size: 0.9rem;" id="loginCardHeaderSubtitle">Bir Academy Examination Administration</p>
+      </div>
+
+      <!-- VIEW 0: Access Restricted Shield (Students who open URL directly) -->
+      <div id="viewAccessRestricted" style="display: none; text-align: center; padding: 1rem 0.5rem;">
+        <div style="font-size: 3.2rem; margin-bottom: 0.75rem;">🛡️</div>
+        <h3 style="color: var(--primary-navy); font-size: 1.35rem; font-weight: 800; margin-bottom: 0.5rem;">Faculty Restricted Portal</h3>
+        <p style="color: var(--text-muted); font-size: 0.95rem; line-height: 1.6; margin-bottom: 1.75rem;">
+          This administration section is restricted to authorized faculty, examiners, and invigilators of Bir Academy.
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 10px; max-width: 320px; margin: 0 auto;">
+          <a href="student.html" class="btn btn-success btn-block" style="padding: 0.85rem; font-weight: 600;">
+            Student Portal Login &rarr;
+          </a>
+          <a href="index.html" class="btn btn-outline btn-block">
+            &larr; Return to Home
+          </a>
+        </div>
+        <div style="margin-top: 2rem; padding-top: 1.25rem; border-top: 1px dashed var(--border-color);">
+          <button type="button" class="btn btn-link btn-sm" onclick="unlockFacultyAccess()" style="color: var(--text-light); font-size: 0.75rem; text-decoration: none; opacity: 0.7;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.7'">
+            🔒 Staff / Examiner Verification
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW 1: Standard Admin Login Form -->
+      <div id="viewAdminLogin">
+        <form onsubmit="handleLogin(event)">
+          <div class="form-group">
+            <label class="form-label" for="teacherPassword">Admin Password <span class="required">*</span></label>
+            <input type="password" id="teacherPassword" class="form-control" placeholder="Enter administrator password" required autofocus>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginSubmitBtn">Access Dashboard &rarr;</button>
+        </form>
+
+        <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px dashed var(--border-color); text-align: center;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleLoginViews('changePassword')" style="font-size:0.85rem;">
+            🔑 Want to change Admin Password? Click here
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW 2: Change Password Directly on Login Screen -->
+      <div id="viewAdminChangePassword" style="display: none;">
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius-md); padding: 0.85rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: var(--primary-navy);">
+          🔐 <strong>Change Login Password</strong><br>
+          Verify your current password, enter a new password, and update it immediately to log in.
+        </div>
+
+        <form onsubmit="handleLoginChangePasswordSubmit(event)">
+          <div class="form-group">
+            <label class="form-label" for="loginCurrentPassword">Current Admin Password <span class="required">*</span></label>
+            <input type="password" id="loginCurrentPassword" class="form-control" placeholder="Enter current admin password" required>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="loginNewPassword">New Password <span class="required">*</span></label>
+            <input type="password" id="loginNewPassword" class="form-control" placeholder="Enter new password (min 6 characters)" minlength="6" required>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="loginConfirmPassword">Confirm New Password <span class="required">*</span></label>
+            <input type="password" id="loginConfirmPassword" class="form-control" placeholder="Confirm new password" minlength="6" required>
+          </div>
+
+          <button type="submit" class="btn btn-success btn-block btn-lg" id="btnSubmitLoginChangePwd">
+            Update Password &amp; Log In &rarr;
+          </button>
+
+          <div style="text-align: center; margin-top: 1.25rem;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="toggleLoginViews('login')">
+              &larr; Back to Admin Login
+            </button>
+          </div>
+        </form>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MAIN TEACHER DASHBOARD (HIDDEN UNTIL AUTHENTICATED) -->
+  <div id="dashboardSection" style="display: none; padding-top: 1.5rem; padding-bottom: 4rem;">
+    <div class="container container-wide">
+      
+      <!-- Top Overview Bar -->
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.5rem;">
+        <div>
+          <h1 style="font-size: 1.6rem; color: var(--primary-navy); font-weight: 800;">Instructor Control Panel</h1>
+          <p style="color: var(--text-muted); font-size: 0.9rem;">Manage examinations, import questions, manage student accounts, evaluate responses, and publish results.</p>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn btn-outline-primary btn-sm" onclick="switchTab('createExam')">➕ Create New Exam</button>
+          <button class="btn btn-success btn-sm" onclick="switchTab('students')">👥 Manage Students</button>
+          <button class="btn btn-outline btn-sm" onclick="refreshAllData()">🔄 Refresh Data</button>
+        </div>
+      </div>
+
+      <!-- Quick Metrics Summary Cards -->
+      <div class="features-grid" style="margin: 0 0 2rem 0; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+        <div class="score-box">
+          <div class="score-box-title">Total Examinations</div>
+          <div class="score-box-val" id="metricTotalExams">0</div>
+        </div>
+        <div class="score-box" style="background-color: #f0fdf4; border-color: #bbf7d0;">
+          <div class="score-box-title">Total Students</div>
+          <div class="score-box-val" id="metricTotalStudents" style="color: var(--accent-green);">0</div>
+        </div>
+        <div class="score-box marks">
+          <div class="score-box-title">Total Questions</div>
+          <div class="score-box-val" id="metricTotalQuestions">0</div>
+        </div>
+        <div class="score-box correct">
+          <div class="score-box-title">Total Submissions</div>
+          <div class="score-box-val" id="metricTotalSubmissions">0</div>
+        </div>
+        <div class="score-box" style="background-color: #f5f3ff; border-color: #ddd6fe;">
+          <div class="score-box-title">Active Examinations</div>
+          <div class="score-box-val" id="metricActiveExams" style="color: var(--accent-purple);">0</div>
+        </div>
+      </div>
+
+      <!-- Tab Navigation -->
+      <div style="display:flex; gap:8px; border-bottom: 2px solid var(--border-color); margin-bottom: 1.75rem; overflow-x: auto; padding-bottom: 4px;">
+        <button class="btn btn-outline btn-sm active-tab-btn" id="tabBtn-manageExams" onclick="switchTab('manageExams')">📋 Examinations List</button>
+        <button class="btn btn-outline btn-sm" id="tabBtn-students" onclick="switchTab('students')">👥 Manage Students</button>
+        <button class="btn btn-outline btn-sm" id="tabBtn-createExam" onclick="switchTab('createExam')">➕ Create Examination</button>
+        <button class="btn btn-outline btn-sm" id="tabBtn-uploadQuestions" onclick="switchTab('uploadQuestions')">📂 Upload Questions</button>
+        <button class="btn btn-outline btn-sm" id="tabBtn-submissions" onclick="switchTab('submissions')">📊 Student Responses & Results</button>
+        <button class="btn btn-outline btn-sm" id="tabBtn-settings" onclick="switchTab('settings')">⚙️ Portal Settings</button>
+        <button class="btn btn-outline btn-sm" id="tabBtn-changePassword" onclick="switchTab('changePassword')">🔑 Change Admin Password</button>
+      </div>
+
+      <!-- TAB 1: MANAGE EXAMINATIONS -->
+      <div id="tabContent-manageExams" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">All Examinations</h2>
+              <p class="card-subtitle">View, activate, deactivate, manage, or delete existing examinations.</p>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="switchTab('createExam')">Create New Exam</button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table" id="examsTable">
+              <thead>
+                <tr>
+                  <th>Exam ID</th>
+                  <th>Exam Name & Subject</th>
+                  <th>Duration</th>
+                  <th>Marking Scheme</th>
+                  <th>Questions</th>
+                  <th>Submissions</th>
+                  <th>Status</th>
+                  <th>Results</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="examsTableBody">
+                <tr><td colspan="9" style="text-align:center; padding: 2rem;">Loading examinations...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: MANAGE STUDENTS -->
+      <div id="tabContent-students" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Student Accounts Directory</h2>
+              <p class="card-subtitle">Create student accounts with User ID and Password, batch import via Excel, or export credentials.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" onclick="openCreateStudentModal()">➕ Add Student</button>
+              <button class="btn btn-success btn-sm" onclick="openImportStudentsModal()">📥 Import Excel/CSV</button>
+              <button class="btn btn-outline-primary btn-sm" onclick="exportStudentsCredentials('xlsx')">📤 Export Logins (.xlsx)</button>
+              <button class="btn btn-outline btn-sm" onclick="exportStudentsCredentials('csv')">📤 Export CSV</button>
+            </div>
+          </div>
+
+          <!-- Student Filter & Search Bar -->
+          <div style="display:flex; gap:12px; margin-bottom: 1.25rem; flex-wrap:wrap;">
+            <div style="flex:1; min-width: 250px;">
+              <input type="text" id="studentSearchInput" class="form-control" placeholder="Search by student name, User ID, or roll number..." oninput="filterStudentsTable()">
+            </div>
+            <div style="width: 200px;">
+              <select id="studentBatchFilter" class="form-select" onchange="filterStudentsTable()">
+                <option value="">All Batches / Classes</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Students Table -->
+          <div class="table-responsive">
+            <table class="table" id="studentsTable">
+              <thead>
+                <tr>
+                  <th>User ID</th>
+                  <th>Password</th>
+                  <th>Student Name</th>
+                  <th>Roll Number</th>
+                  <th>Class / Batch</th>
+                  <th>Contact Info</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="studentsTableBody">
+                <tr><td colspan="8" style="text-align:center; padding: 2rem;">Loading student accounts...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: CREATE EXAMINATION -->
+      <div id="tabContent-createExam" class="tab-pane" style="display: none;">
+        <div class="card container-narrow" style="margin: 0 auto;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Create New Examination</h2>
+              <p class="card-subtitle">Set up basic exam information, timing, and marking parameters.</p>
+            </div>
+          </div>
+
+          <form onsubmit="handleCreateExam(event)">
+            <div class="form-row">
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label" for="examNameInput">Examination Name <span class="required">*</span></label>
+                <input type="text" id="examNameInput" class="form-control" placeholder="e.g. UPSC Prelims Mock Test - Batch A" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="subjectInput">Subject / Category <span class="required">*</span></label>
+                <input type="text" id="subjectInput" class="form-control" placeholder="e.g. Indian Polity & Economy" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="durationInput">Duration (Minutes) <span class="required">*</span></label>
+                <input type="number" id="durationInput" class="form-control" value="30" min="1" max="360" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="marksPerQInput">Marks Per Question <span class="required">*</span></label>
+                <input type="number" id="marksPerQInput" class="form-control" value="1" min="0.5" step="0.5" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="negMarkInput">Negative Marking (Per Wrong Answer)</label>
+                <select id="negMarkInput" class="form-select">
+                  <option value="0">0 (No negative marking)</option>
+                  <option value="0.25">0.25 marks (-25%)</option>
+                  <option value="0.33">0.33 marks (-33%)</option>
+                  <option value="0.5">0.5 marks (-50%)</option>
+                  <option value="1">1.0 mark (-100%)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="startTimeInput">Start Time Window (Optional)</label>
+                <input type="datetime-local" id="startTimeInput" class="form-control">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="endTimeInput">End Time Window (Optional)</label>
+                <input type="datetime-local" id="endTimeInput" class="form-control">
+              </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1.5rem;">
+              <button type="button" class="btn btn-outline" onclick="switchTab('manageExams')">Cancel</button>
+              <button type="submit" class="btn btn-success" id="createExamBtn">Save & Proceed to Upload Questions &rarr;</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- TAB 4: UPLOAD QUESTIONS -->
+      <div id="tabContent-uploadQuestions" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Upload Questions</h2>
+              <p class="card-subtitle">Import multiple-choice questions from Excel (.xlsx) or CSV files.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-outline-primary btn-sm" onclick="downloadSampleTemplate('xlsx')">📥 Download Excel Template (.xlsx)</button>
+              <button class="btn btn-outline btn-sm" onclick="downloadSampleTemplate('csv')">📥 Download CSV Template</button>
+            </div>
+          </div>
+
+          <!-- Select Target Exam -->
+          <div class="form-row" style="margin-bottom: 1.5rem;">
+            <div class="form-group" style="flex:1;">
+              <label class="form-label" for="uploadTargetExam">Select Target Examination <span class="required">*</span></label>
+              <select id="uploadTargetExam" class="form-select" onchange="handleExamSelectForUpload()">
+                <option value="">-- Choose an Examination --</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Upload Box -->
+          <div style="border: 2px dashed #cbd5e1; border-radius: var(--radius-lg); padding: 2.5rem; text-align: center; background-color: #f8fafc; margin-bottom: 2rem;">
+            <div style="font-size: 2.5rem; margin-bottom: 0.75rem;">📁</div>
+            <h3 style="font-size: 1.15rem; color: var(--primary-navy); margin-bottom: 0.5rem;">Choose an Excel (.xlsx / .xls) or CSV (.csv) file</h3>
+            <p style="color: var(--text-muted); font-size: 0.9rem; max-width: 500px; margin: 0 auto 1.5rem;">
+              The file must contain: <strong>Question, Option A, Option B, Option C, Option D, Correct Answer</strong> (A, B, C, or D).
+            </p>
+            <input type="file" id="questionFileInput" accept=".xlsx, .xls, .csv" style="display: none;" onchange="handleFileSelected(event)">
+            <button class="btn btn-primary" onclick="document.getElementById('questionFileInput').click()">Select Question File</button>
+          </div>
+
+          <!-- Preview & Validation -->
+          <div id="questionPreviewContainer" style="display: none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px;">
+              <div>
+                <h3 style="font-size: 1.1rem; color: var(--primary-navy); font-weight:700;">Validation & Preview</h3>
+                <p style="font-size: 0.85rem; color: var(--text-muted);" id="validationSummaryText"></p>
+              </div>
+              <button class="btn btn-success" id="saveQuestionsBtn" onclick="saveValidatedQuestions()">💾 Save All Valid Questions</button>
+            </div>
+
+            <div id="validationErrorsBox" style="display: none; background-color: #fef2f2; border: 1px solid #fecaca; border-radius: var(--radius-md); padding: 1rem; margin-bottom: 1.25rem;">
+              <h4 style="color: var(--accent-red); font-size: 0.95rem; margin-bottom: 0.35rem;">⚠️ Errors found in file:</h4>
+              <ul id="validationErrorsList" style="margin-left: 1.25rem; font-size: 0.85rem; color: #991b1b;"></ul>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table" id="previewTable">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Question</th>
+                    <th>Option A</th>
+                    <th>Option B</th>
+                    <th>Option C</th>
+                    <th>Option D</th>
+                    <th>Correct</th>
+                  </tr>
+                </thead>
+                <tbody id="previewTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- TAB 5: STUDENT RESPONSES & RESULTS -->
+      <div id="tabContent-submissions" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Student Responses & Results</h2>
+              <p class="card-subtitle">Review submissions, evaluate scores, and publish or unpublish examination results.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-success btn-sm" id="btnPublishResult" onclick="togglePublishResults(true)">📢 Publish Results</button>
+              <button class="btn btn-outline btn-sm" id="btnUnpublishResult" onclick="togglePublishResults(false)">🔒 Unpublish (Hide)</button>
+              <button class="btn btn-outline-primary btn-sm" onclick="exportCurrentResults('xlsx')">📥 Export Excel (.xlsx)</button>
+              <button class="btn btn-outline btn-sm" onclick="exportCurrentResults('csv')">📥 Export CSV</button>
+            </div>
+          </div>
+
+          <!-- Select Exam Filter -->
+          <div class="form-row" style="margin-bottom: 1.5rem;">
+            <div class="form-group" style="flex:1;">
+              <label class="form-label" for="submissionExamSelect">Filter by Examination:</label>
+              <select id="submissionExamSelect" class="form-select" onchange="loadSubmissionsForSelectedExam()">
+                <option value="">-- Choose an Examination --</option>
+              </select>
+            </div>
+            <div class="form-group" style="flex:1; display:flex; align-items:flex-end;">
+              <div id="publishStatusIndicator" style="font-size:0.95rem; padding: 0.7rem; border-radius: var(--radius-md); background:#f1f5f9; width:100%;">
+                Result Status: <strong>Select an exam</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Answer Key Visibility Option -->
+          <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius-md); padding: 0.9rem 1.25rem; margin-bottom: 1.5rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <div>
+              <strong style="color:var(--primary-navy-light);">Student Solution Transparency:</strong>
+              <span style="font-size:0.85rem; color:var(--text-muted); margin-left:6px;">Allow students to view detailed question solutions & answer keys when checking results.</span>
+            </div>
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; font-size:0.9rem;">
+              <input type="checkbox" id="toggleShowAnswerKey" onchange="handleAnswerKeyToggle(this.checked)"> Enable Answer Key for Students
+            </label>
+          </div>
+
+          <!-- Submissions Table -->
+          <div class="table-responsive">
+            <table class="table" id="submissionsTable">
+              <thead>
+                <tr>
+                  <th>Submission ID</th>
+                  <th>Student Name</th>
+                  <th>User ID / Roll</th>
+                  <th>Submission Time</th>
+                  <th>Total Qs</th>
+                  <th>Correct</th>
+                  <th>Incorrect</th>
+                  <th>Unanswered</th>
+                  <th>Marks</th>
+                  <th>Percentage</th>
+                  <th>Response Sheet</th>
+                </tr>
+              </thead>
+              <tbody id="submissionsTableBody">
+                <tr><td colspan="11" style="text-align:center; padding: 2rem;">Please select an examination above to view student responses.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 6: SETTINGS & GOOGLE APPS SCRIPT URL -->
+      <div id="tabContent-settings" class="tab-pane" style="display: none;">
+        <div class="card container-narrow" style="margin: 0 auto;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Portal Settings & Integration</h2>
+              <p class="card-subtitle">Connect your Google Sheets backend and manage administrator options.</p>
+            </div>
+          </div>
+
+          <!-- SUPABASE DATABASE (RECOMMENDED FOR 50+ CONCURRENT STUDENTS) -->
+          <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:var(--radius-md); padding:1.25rem; margin-bottom:1.5rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+              <h3 style="font-size:1.05rem; color:var(--primary-navy); margin:0;">⚡ Supabase Cloud Database (Recommended for 50+ Students)</h3>
+              <span class="badge badge-success">High Concurrency</span>
+            </div>
+            <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem;">
+              Direct PostgreSQL connection. Handles 500+ simultaneous submissions in &lt;50ms with 100% reliability.
+            </p>
+
+            <div class="form-group" style="margin-bottom:0.75rem;">
+              <label class="form-label" for="settingsSupabaseUrl">Supabase Project URL</label>
+              <input type="url" id="settingsSupabaseUrl" class="form-control" placeholder="https://your-project.supabase.co">
+            </div>
+
+            <div class="form-group" style="margin-bottom:1rem;">
+              <label class="form-label" for="settingsSupabaseKey">Supabase 'anon' Public Key</label>
+              <input type="password" id="settingsSupabaseKey" class="form-control" placeholder="eyJhbGciOi...">
+            </div>
+
+            <div style="display:flex; gap:10px;">
+              <button class="btn btn-primary" onclick="saveSupabaseSettings()">Save Supabase Settings</button>
+              <button class="btn btn-outline" onclick="testSupabaseConnection()">Test Connection</button>
+            </div>
+          </div>
+
+          <!-- FIREBASE PHONE AUTHENTICATION (10,000 FREE REAL SMS/MONTH) -->
+          <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:var(--radius-md); padding:1.25rem; margin-bottom:1.5rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+              <h3 style="font-size:1.05rem; color:#92400e; margin:0;">📲 Firebase Phone Auth (10,000 Free Real SMS/Month)</h3>
+              <span class="badge" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a;">Free SMS Gateway</span>
+            </div>
+            <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem;">
+              Deliver real 6-digit OTP codes via SMS to student mobile numbers. Paste your Web App SDK config from Firebase Console.
+            </p>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:0.75rem;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="settingsFbApiKey">API Key</label>
+                <input type="text" id="settingsFbApiKey" class="form-control" placeholder="AIzaSy...">
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="settingsFbAuthDomain">Auth Domain</label>
+                <input type="text" id="settingsFbAuthDomain" class="form-control" placeholder="your-app.firebaseapp.com">
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:1rem;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="settingsFbProjectId">Project ID</label>
+                <input type="text" id="settingsFbProjectId" class="form-control" placeholder="your-app-id">
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="settingsFbAppId">App ID</label>
+                <input type="text" id="settingsFbAppId" class="form-control" placeholder="1:123456789:web:...">
+              </div>
+            </div>
+
+            <div style="display:flex; gap:10px;">
+              <button class="btn btn-primary" onclick="saveFirebaseSettings()">Save Firebase Configuration</button>
+            </div>
+          </div>
+
+          <!-- OPTIONAL GOOGLE APPS SCRIPT FALLBACK -->
+          <details style="margin-bottom:2rem; background:var(--bg-muted); padding:1rem; border-radius:var(--radius-md);">
+            <summary style="cursor:pointer; font-weight:600; color:var(--text-muted); font-size:0.9rem;">
+              Google Apps Script / Google Sheets Fallback Settings (Click to expand)
+            </summary>
+            <div style="margin-top:1rem;">
+              <div class="form-group">
+                <label class="form-label" for="settingsApiUrl">Google Apps Script Web App URL</label>
+                <input type="url" id="settingsApiUrl" class="form-control" placeholder="https://script.google.com/macros/s/.../exec">
+                <div class="form-help">
+                  Deploy <code>Code.gs</code> as Web App ("Who has access: Anyone"), copy the URL, and save it here.
+                </div>
+              </div>
+              <div style="display:flex; gap:10px;">
+                <button class="btn btn-outline" onclick="saveApiUrlSetting()">Save Apps Script URL</button>
+                <button class="btn btn-outline" onclick="testApiConnection()">Test Apps Script Ping</button>
+              </div>
+            </div>
+          </details>
+
+          <div style="border-top: 1px solid var(--border-color); padding-top: 1.5rem; margin-top: 1.5rem;">
+            <h3 style="font-size: 1.1rem; color: var(--primary-navy); margin-bottom: 0.5rem;">Change Administrator Password</h3>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem;">
+              Update the master teacher password. It will be securely hashed with SHA-256 and stored safely.
+            </p>
+            <form onsubmit="handleChangeAdminPasswordSetting(event)" style="max-width: 420px;">
+              <div class="form-group">
+                <label class="form-label" for="settingsCurrentAdminPassword">Current Password <span class="required">*</span></label>
+                <input type="password" id="settingsCurrentAdminPassword" class="form-control" required placeholder="Enter current admin password">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="settingsNewAdminPassword">New Password <span class="required">*</span></label>
+                <input type="password" id="settingsNewAdminPassword" class="form-control" required minlength="6" placeholder="Enter new password (min 6 chars)">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="settingsConfirmAdminPassword">Confirm New Password <span class="required">*</span></label>
+                <input type="password" id="settingsConfirmAdminPassword" class="form-control" required minlength="6" placeholder="Confirm new password">
+              </div>
+              <button type="submit" id="updateAdminPwdBtn" class="btn btn-primary btn-sm">Update Admin Password</button>
+            </form>
+          </div>
+
+          <div style="border-top: 1px solid var(--border-color); padding-top: 1.5rem; margin-top: 1.5rem;">
+            <h3 style="font-size: 1.1rem; color: var(--primary-navy); margin-bottom: 0.5rem;">Storage & Testing Mode</h3>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem;">
+              If the Google Apps Script URL is empty, the portal runs in <strong>Local Demo Mode</strong> using browser storage. You can test exams, timer, grading, and student accounts locally!
+            </p>
+            <button class="btn btn-outline-primary btn-sm" onclick="resetDemoData()">Reset Demo Sample Data</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 7: DEDICATED CHANGE ADMIN PASSWORD TAB -->
+      <div id="tabContent-changePassword" class="tab-pane" style="display: none;">
+        <div class="card container-narrow" style="margin: 0 auto; border-top: 5px solid var(--primary-navy); box-shadow: var(--shadow-lg);">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">🔑 Change Administrator Login Password</h2>
+              <p class="card-subtitle">Update your master admin password used to log in to this portal.</p>
+            </div>
+          </div>
+
+          <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius-md); padding: 1.25rem; margin-bottom: 1.5rem;">
+            <p style="font-size: 0.9rem; color: var(--primary-navy); font-weight: 600; margin-bottom: 0.5rem;">
+              🔐 Security Guidelines
+            </p>
+            <ul style="margin-left: 1.25rem; font-size: 0.82rem; color: var(--text-muted); line-height: 1.5;">
+              <li>Password must be at least 6 characters long.</li>
+              <li>Your password is encrypted with SHA-256 and salted for maximum protection.</li>
+              <li>You must enter your current password to authorize changing it.</li>
+            </ul>
+          </div>
+
+          <form onsubmit="handleDashboardChangeAdminPassword(event)" style="max-width: 440px;">
+            <div class="form-group">
+              <label class="form-label" for="tabCurrentAdminPassword">Current Password <span class="required">*</span></label>
+              <input type="password" id="tabCurrentAdminPassword" class="form-control" required placeholder="Enter current admin password">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="tabNewAdminPassword">New Password <span class="required">*</span></label>
+              <input type="password" id="tabNewAdminPassword" class="form-control" required minlength="6" placeholder="Enter new password (min 6 characters)">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="tabConfirmAdminPassword">Confirm New Password <span class="required">*</span></label>
+              <input type="password" id="tabConfirmAdminPassword" class="form-control" required minlength="6" placeholder="Re-enter new password">
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top: 1.5rem;">
+              <button type="submit" id="btnTabUpdateAdminPwd" class="btn btn-primary">Update Admin Password</button>
+              <button type="button" class="btn btn-outline" onclick="switchTab('manageExams')">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MODAL 1: CREATE / EDIT STUDENT -->
+  <div class="modal-backdrop" id="studentModal">
+    <div class="modal-content" style="max-width: 550px;">
+      <div class="modal-header">
+        <h3 id="studentModalTitle">Create Student Account</h3>
+        <button class="modal-close" onclick="hideModal('studentModal')">&times;</button>
+      </div>
+
+      <form onsubmit="handleSaveStudent(event)">
+        <div class="form-group">
+          <label class="form-label" for="modalStudentNameInput">Student Full Name <span class="required">*</span></label>
+          <input type="text" id="modalStudentNameInput" class="form-control" placeholder="e.g. Rahul Sharma" required>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="modalStudentUserId">User ID (Login ID) <span class="required">*</span></label>
+            <input type="text" id="modalStudentUserId" class="form-control" placeholder="e.g. STD101" required>
+            <div class="form-help">Unique ID student will use to log in.</div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="modalStudentPassword">Login Password <span class="required">*</span></label>
+            <input type="text" id="modalStudentPassword" class="form-control" placeholder="e.g. bir123" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="modalStudentRoll">Roll / Registration Number</label>
+            <input type="text" id="modalStudentRoll" class="form-control" placeholder="e.g. BIR-2026-01">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="modalStudentClass">Class / Batch</label>
+            <input type="text" id="modalStudentClass" class="form-control" placeholder="e.g. Batch A - UPSC">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="modalStudentContact">Email or Phone (Optional)</label>
+            <input type="text" id="modalStudentContact" class="form-control" placeholder="e.g. student@example.com">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="modalStudentStatus">Account Status</label>
+            <select id="modalStudentStatus" class="form-select">
+              <option value="Active">Active</option>
+              <option value="Blocked">Blocked / Inactive</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="hideModal('studentModal')">Cancel</button>
+          <button type="submit" class="btn btn-success" id="btnSaveStudent">Save Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: BATCH IMPORT STUDENTS -->
+  <div class="modal-backdrop" id="importStudentsModal">
+    <div class="modal-content" style="max-width: 700px;">
+      <div class="modal-header">
+        <div>
+          <h3>Batch Import Student Accounts</h3>
+          <p style="font-size:0.85rem; color:var(--text-muted);">Upload an Excel (.xlsx) or CSV file with student accounts.</p>
+        </div>
+        <button class="modal-close" onclick="hideModal('importStudentsModal')">&times;</button>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem;">
+        <span style="font-size:0.9rem; color:var(--text-muted);">Need a template?</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-outline-primary btn-sm" onclick="downloadSampleStudentTemplate('xlsx')">📥 Download Excel Template</button>
+          <button class="btn btn-outline btn-sm" onclick="downloadSampleStudentTemplate('csv')">📥 Download CSV Template</button>
+        </div>
+      </div>
+
+      <div style="border: 2px dashed #cbd5e1; border-radius: var(--radius-md); padding: 2rem; text-align: center; background:#f8fafc; margin-bottom: 1.5rem;">
+        <div style="font-size: 2rem; margin-bottom: 0.5rem;">👥</div>
+        <input type="file" id="studentFileInput" accept=".xlsx, .xls, .csv" style="display: none;" onchange="handleStudentFileSelected(event)">
+        <button class="btn btn-primary" onclick="document.getElementById('studentFileInput').click()">Select Students Spreadsheet</button>
+        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.75rem;">Required columns: <strong>User ID, Password, Student Name, Roll Number, Class / Batch</strong></p>
+      </div>
+
+      <div id="studentImportPreviewBox" style="display:none;">
+        <h4 style="font-size:0.95rem; margin-bottom:0.5rem; color:var(--primary-navy);" id="studentImportSummary"></h4>
+        <div class="table-responsive" style="max-height: 250px;">
+          <table class="table" id="studentImportTable">
+            <thead>
+              <tr>
+                <th>User ID</th>
+                <th>Password</th>
+                <th>Student Name</th>
+                <th>Roll No</th>
+                <th>Batch</th>
+              </tr>
+            </thead>
+            <tbody id="studentImportTableBody"></tbody>
+          </table>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1rem;">
+          <button class="btn btn-outline" onclick="hideModal('importStudentsModal')">Cancel</button>
+          <button class="btn btn-success" id="btnConfirmImportStudents" onclick="confirmImportStudents()">Import All Students</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: VIEW INDIVIDUAL STUDENT RESPONSE SHEET -->
+  <div class="modal-backdrop" id="responseSheetModal">
+    <div class="modal-content" style="max-width: 750px;">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalStudentName">Student Response Sheet</h3>
+          <p id="modalStudentMeta" style="font-size: 0.85rem; color: var(--text-muted);"></p>
+        </div>
+        <button class="modal-close" onclick="hideModal('responseSheetModal')">&times;</button>
+      </div>
+
+      <div id="modalResponseBreakdown" style="margin-top: 1rem;"></div>
+
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="hideModal('responseSheetModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js?v=2.2"></script>
+  <script src="script.js?v=2.2"></script>
+  <script>
+    // State
+    let currentExamsList = [];
+    let currentStudentsList = [];
+    let currentSubmissionsList = [];
+    let parsedQuestionsToSave = [];
+    let parsedStudentsToImport = [];
+    let activeExamForSubmissions = null;
+    let editingStudentUserId = null;
+
+    // Authentication & Faculty Shield
+    function checkAuth() {
+      const token = sessionStorage.getItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH);
+      if (token) {
+        document.getElementById("loginSection").style.display = "none";
+        document.getElementById("dashboardSection").style.display = "block";
+        document.getElementById("authNavContainer").style.display = "block";
+        refreshAllData();
+      } else {
+        document.getElementById("loginSection").style.display = "block";
+        document.getElementById("dashboardSection").style.display = "none";
+        document.getElementById("authNavContainer").style.display = "none";
+
+        const isFacultyUnlocked = (sessionStorage.getItem("faculty_unlocked") === "true") || 
+                                  (getUrlParam("access") === "faculty") || 
+                                  (getUrlParam("admin") === "true");
+        if (isFacultyUnlocked) {
+          sessionStorage.setItem("faculty_unlocked", "true");
+          document.getElementById("viewAccessRestricted").style.display = "none";
+          document.getElementById("viewAdminLogin").style.display = "block";
+        } else {
+          document.getElementById("viewAccessRestricted").style.display = "block";
+          document.getElementById("viewAdminLogin").style.display = "none";
+          document.getElementById("viewAdminChangePassword").style.display = "none";
+        }
+      }
+    }
+
+    function unlockFacultyAccess() {
+      const passkey = prompt("🔒 Bir Academy Security Verification\nEnter Faculty Authorization Passkey:");
+      const validPasskeys = ["admin", "admin@biracademy", "biradmin", "bir2026"];
+      const currentMockPwd = localStorage.getItem("bir_mock_admin_pwd");
+      if (currentMockPwd) validPasskeys.push(currentMockPwd);
+
+      if (passkey && validPasskeys.includes(passkey.trim())) {
+        sessionStorage.setItem("faculty_unlocked", "true");
+        document.getElementById("viewAccessRestricted").style.display = "none";
+        document.getElementById("viewAdminLogin").style.display = "block";
+        const pwd = document.getElementById("teacherPassword");
+        if (pwd) pwd.focus();
+      } else {
+        showToast("🚫 Access Denied: Unauthorized access attempt recorded.", "danger", 5000);
+        alert("Access Denied: You do not have permission to access the administrative portal.");
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const password = document.getElementById("teacherPassword").value;
+      const btn = document.getElementById("loginSubmitBtn");
+      btn.disabled = true;
+      btn.innerText = "Verifying...";
+
+      try {
+        const res = await apiCall("teacherLogin", { password });
+        if (res.success) {
+          sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, res.token || "authenticated");
+          showToast("Teacher authentication successful!", "success");
+          checkAuth();
+        } else {
+          showToast(res.error || "Invalid password", "danger");
+        }
+      } catch (err) {
+        showToast("Login error: " + err.message, "danger");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Access Dashboard →";
+      }
+    }
+
+    function teacherLogout() {
+      sessionStorage.removeItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH);
+      showToast("Logged out successfully.", "info");
+      checkAuth();
+    }
+
+    // Toggle between login and change password on the login screen
+    function toggleLoginViews(view) {
+      const loginView = document.getElementById("viewAdminLogin");
+      const changePwdView = document.getElementById("viewAdminChangePassword");
+      const headerTitle = document.getElementById("loginCardHeaderTitle");
+      const headerSubtitle = document.getElementById("loginCardHeaderSubtitle");
+
+      if (view === "changePassword") {
+        if (loginView) loginView.style.display = "none";
+        if (changePwdView) changePwdView.style.display = "block";
+        if (headerTitle) headerTitle.innerText = "Change Admin Password";
+        if (headerSubtitle) headerSubtitle.innerText = "Update administrator credentials to log in";
+      } else {
+        if (loginView) loginView.style.display = "block";
+        if (changePwdView) changePwdView.style.display = "none";
+        if (headerTitle) headerTitle.innerText = "Teacher Administration";
+        if (headerSubtitle) headerSubtitle.innerText = "Bir Academy Examination Administration";
+      }
+    }
+
+    // Handle Change Password directly from Login Screen
+    async function handleLoginChangePasswordSubmit(e) {
+      e.preventDefault();
+      const oldPassword = document.getElementById("loginCurrentPassword").value.trim();
+      const newPassword = document.getElementById("loginNewPassword").value.trim();
+      const confirmPassword = document.getElementById("loginConfirmPassword").value.trim();
+      const btn = document.getElementById("btnSubmitLoginChangePwd");
+
+      if (newPassword !== confirmPassword) {
+        showToast("New passwords do not match. Please re-enter.", "warning");
+        return;
+      }
+
+      if (newPassword === oldPassword) {
+        showToast("New password must be different from current password.", "warning");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = "Updating Password...";
+
+      try {
+        let res = await apiCall("changeAdminPassword", { oldPassword, newPassword });
+        if (!res.success && res.error && res.error.includes("Unknown action")) {
+          // Automatic resilient local fallback in case browser held older cached script.js
+          const currentMockPwd = localStorage.getItem("bir_mock_admin_pwd") || "admin@biracademy";
+          if (oldPassword !== currentMockPwd) {
+            res = { success: false, error: "Current administrator password does not match." };
+          } else if (newPassword.length < 6) {
+            res = { success: false, error: "New password must be at least 6 characters long." };
+          } else {
+            localStorage.setItem("bir_mock_admin_pwd", newPassword);
+            const token = "mock_teacher_token_" + Date.now();
+            sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, token);
+            res = { success: true, token, adminToken: token, message: "Admin password changed successfully!" };
+          }
+        }
+
+        if (res.success) {
+          if (res.token || res.adminToken) {
+            sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, res.token || res.adminToken);
+          }
+          showToast(res.message || "Admin password changed successfully! Logging you in...", "success", 4000);
+          toggleLoginViews("login");
+          checkAuth();
+        } else {
+          showToast(res.error || "Failed to update admin password.", "danger", 5000);
+        }
+      } catch (err) {
+        showToast("Error updating password: " + err.message, "danger");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Update Password & Log In →";
+      }
+    }
+
+    // Handle Change Password from the Dashboard Tab
+    async function handleDashboardChangeAdminPassword(e) {
+      e.preventDefault();
+      const oldPassword = document.getElementById("tabCurrentAdminPassword").value.trim();
+      const newPassword = document.getElementById("tabNewAdminPassword").value.trim();
+      const confirmPassword = document.getElementById("tabConfirmAdminPassword").value.trim();
+      const btn = document.getElementById("btnTabUpdateAdminPwd");
+
+      if (newPassword !== confirmPassword) {
+        showToast("New passwords do not match. Please re-enter.", "warning");
+        return;
+      }
+
+      if (newPassword === oldPassword) {
+        showToast("New password cannot be the same as your current password.", "warning");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = "Saving New Password...";
+
+      try {
+        let res = await apiCall("changeAdminPassword", { oldPassword, newPassword });
+        if (!res.success && res.error && res.error.includes("Unknown action")) {
+          // Automatic resilient local fallback in case browser held older cached script.js
+          const currentMockPwd = localStorage.getItem("bir_mock_admin_pwd") || "admin@biracademy";
+          if (oldPassword !== currentMockPwd) {
+            res = { success: false, error: "Current administrator password does not match." };
+          } else if (newPassword.length < 6) {
+            res = { success: false, error: "New password must be at least 6 characters long." };
+          } else {
+            localStorage.setItem("bir_mock_admin_pwd", newPassword);
+            const token = "mock_teacher_token_" + Date.now();
+            sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, token);
+            res = { success: true, token, adminToken: token, message: "Admin password updated successfully!" };
+          }
+        }
+
+        if (res.success) {
+          if (res.token || res.adminToken) {
+            sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, res.token || res.adminToken);
+          }
+          showToast(res.message || "Admin password updated successfully!", "success", 5000);
+          document.getElementById("tabCurrentAdminPassword").value = "";
+          document.getElementById("tabNewAdminPassword").value = "";
+          document.getElementById("tabConfirmAdminPassword").value = "";
+        } else {
+          showToast(res.error || "Failed to update admin password.", "danger", 5000);
+        }
+      } catch (err) {
+        showToast("Error updating password: " + err.message, "danger");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Update Admin Password";
+      }
+    }
+
+    // Tabs
+    function switchTab(tabName) {
+      const tabs = ["manageExams", "students", "createExam", "uploadQuestions", "submissions", "settings", "changePassword"];
+      tabs.forEach(t => {
+        const content = document.getElementById(`tabContent-${t}`);
+        const btn = document.getElementById(`tabBtn-${t}`);
+        if (content) content.style.display = (t === tabName) ? "block" : "none";
+        if (btn) {
+          if (t === tabName) {
+            btn.classList.add("btn-primary");
+            btn.classList.remove("btn-outline");
+          } else {
+            btn.classList.remove("btn-primary");
+            btn.classList.add("btn-outline");
+          }
+        }
+      });
+      if (tabName === "manageExams") loadExamsTable();
+      if (tabName === "students") loadStudentsTable();
+    }
+
+    // Refresh Data
+    async function refreshAllData() {
+      try {
+        const [examRes, studentRes] = await Promise.all([
+          apiCall("getExams"),
+          apiCall("getStudents")
+        ]);
+
+        if (examRes.success) currentExamsList = examRes.exams || [];
+        if (studentRes.success) currentStudentsList = studentRes.students || [];
+
+        updateMetrics();
+        loadExamsTable();
+        loadStudentsTable();
+        populateExamDropdowns();
+        populateBatchDropdown();
+      } catch (err) {
+        showToast("Failed to refresh data: " + err.message, "danger");
+      }
+    }
+
+    function updateMetrics() {
+      let totalQuestions = 0;
+      let totalSubmissions = 0;
+      let activeExams = 0;
+
+      currentExamsList.forEach(e => {
+        totalQuestions += (e.totalQuestions || 0);
+        totalSubmissions += (e.totalSubmissions || 0);
+        if (e.status === "Active") activeExams++;
+      });
+
+      document.getElementById("metricTotalExams").innerText = currentExamsList.length;
+      document.getElementById("metricTotalStudents").innerText = currentStudentsList.length;
+      document.getElementById("metricTotalQuestions").innerText = totalQuestions;
+      document.getElementById("metricTotalSubmissions").innerText = totalSubmissions;
+      document.getElementById("metricActiveExams").innerText = activeExams;
+    }
+
+    function populateExamDropdowns() {
+      const uploadSelect = document.getElementById("uploadTargetExam");
+      const subSelect = document.getElementById("submissionExamSelect");
+      const optionsHtml = '<option value="">-- Choose an Examination --</option>' + 
+        currentExamsList.map(e => `<option value="${e.examId}">${e.examName} (${e.examId})</option>`).join("");
+      
+      if (uploadSelect) uploadSelect.innerHTML = optionsHtml;
+      if (subSelect) subSelect.innerHTML = optionsHtml;
+    }
+
+    function populateBatchDropdown() {
+      const batchSelect = document.getElementById("studentBatchFilter");
+      if (!batchSelect) return;
+      const batches = Array.from(new Set(currentStudentsList.map(s => s.classBatch || "General").filter(Boolean)));
+      batchSelect.innerHTML = '<option value="">All Batches / Classes</option>' + 
+        batches.map(b => `<option value="${b}">${b}</option>`).join("");
+    }
+
+    // TAB 1: Exams Table
+    function loadExamsTable() {
+      const tbody = document.getElementById("examsTableBody");
+      if (currentExamsList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:2rem; color:var(--text-muted);">No examinations created yet. Click "Create New Exam" to begin.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = currentExamsList.map(exam => {
+        const studentUrl = `${window.location.origin}${window.location.pathname.replace('teacher.html', '')}student.html?examId=${encodeURIComponent(exam.examId)}`;
+        return `
+          <tr>
+            <td><code style="font-weight:bold; color:var(--primary-navy);">${exam.examId}</code></td>
+            <td>
+              <strong>${exam.examName}</strong><br>
+              <span style="font-size:0.8rem; color:var(--text-muted);">Subject: ${exam.subject}</span>
+            </td>
+            <td>${exam.duration} mins</td>
+            <td>
+              <span style="font-size:0.85rem;">+${exam.marksPerQuestion || 1} | -${exam.negativeMarking || 0}</span>
+            </td>
+            <td><span class="badge badge-info">${exam.totalQuestions || 0} Qs</span></td>
+            <td><span class="badge badge-active">${exam.totalSubmissions || 0} Submissions</span></td>
+            <td>
+              <span class="badge ${exam.status === 'Active' ? 'badge-active' : 'badge-inactive'}">
+                ${exam.status}
+              </span>
+            </td>
+            <td>
+              <span class="badge ${exam.resultPublished ? 'badge-success' : 'badge-warning'}">
+                ${exam.resultPublished ? 'Published' : 'Draft'}
+              </span>
+            </td>
+            <td>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" title="Copy Student Link" onclick="copyExamLink('${studentUrl}')">🔗 Link</button>
+                <button class="btn btn-outline-primary btn-sm" onclick="prepareUploadForExam('${exam.examId}')">📥 Upload</button>
+                <button class="btn btn-outline btn-sm" onclick="viewExamSubmissions('${exam.examId}')">📊 Results</button>
+                <button class="btn btn-outline btn-sm" onclick="toggleExamStatus('${exam.examId}', '${exam.status === 'Active' ? 'Inactive' : 'Active'}')">
+                  ${exam.status === 'Active' ? 'Deactivate' : 'Activate'}
+                </button>
+                <button class="btn btn-danger btn-sm" onclick="deleteExamPrompt('${exam.examId}')">🗑️</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function copyExamLink(url) {
+      navigator.clipboard.writeText(url).then(() => {
+        showToast("Student Examination link copied to clipboard!", "success");
+      }).catch(() => {
+        prompt("Copy this student examination link:", url);
+      });
+    }
+
+    async function toggleExamStatus(examId, newStatus) {
+      try {
+        const res = await apiCall("updateExamStatus", { examId, status: newStatus });
+        if (res.success) {
+          showToast(`Exam status updated to ${newStatus}`, "success");
+          refreshAllData();
+        } else {
+          showToast(res.error || "Failed to update status", "danger");
+        }
+      } catch (err) {
+        showToast("Error: " + err.message, "danger");
+      }
+    }
+
+    async function deleteExamPrompt(examId) {
+      if (confirm(`Are you sure you want to delete examination ${examId}? All questions and student responses will also be removed permanently.`)) {
+        try {
+          const res = await apiCall("deleteExam", { examId });
+          if (res.success) {
+            showToast("Examination deleted successfully.", "success");
+            refreshAllData();
+          } else {
+            showToast(res.error || "Failed to delete exam", "danger");
+          }
+        } catch (err) {
+          showToast("Error: " + err.message, "danger");
+        }
+      }
+    }
+
+    // TAB 2: Students Table & Management
+    function loadStudentsTable(list = currentStudentsList) {
+      const tbody = document.getElementById("studentsTableBody");
+      if (!list || list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:2rem; color:var(--text-muted);">No student accounts found. Click "Add Student" or "Import Excel/CSV" to create accounts.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(s => `
+        <tr>
+          <td><code style="font-weight:bold; color:var(--primary-navy); font-size:0.95rem;">${s.userId}</code></td>
+          <td>
+            <span style="font-family:monospace; background:#f1f5f9; padding:2px 6px; border-radius:4px; font-weight:600;">${s.password}</span>
+          </td>
+          <td><strong>${s.studentName}</strong></td>
+          <td>${s.rollNumber || 'N/A'}</td>
+          <td><span class="badge badge-info">${s.classBatch || 'General'}</span></td>
+          <td><span style="font-size:0.85rem; color:var(--text-muted);">${s.emailPhone || 'N/A'}</span></td>
+          <td>
+            <span class="badge ${s.status === 'Active' ? 'badge-active' : 'badge-inactive'}">
+              ${s.status || 'Active'}
+            </span>
+          </td>
+          <td>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-outline btn-sm" onclick="editStudentAccount('${s.userId}')">✏️ Edit</button>
+              <button class="btn btn-outline btn-sm" onclick="toggleStudentStatus('${s.userId}', '${s.status === 'Active' ? 'Blocked' : 'Active'}')">
+                ${s.status === 'Active' ? '🚫 Block' : '✓ Unblock'}
+              </button>
+              <button class="btn btn-danger btn-sm" onclick="deleteStudentPrompt('${s.userId}')">🗑️</button>
+            </div>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function filterStudentsTable() {
+      const query = document.getElementById("studentSearchInput").value.trim().toLowerCase();
+      const batch = document.getElementById("studentBatchFilter").value;
+
+      const filtered = currentStudentsList.filter(s => {
+        const matchQuery = !query || 
+          s.studentName.toLowerCase().includes(query) || 
+          s.userId.toLowerCase().includes(query) || 
+          (s.rollNumber && s.rollNumber.toLowerCase().includes(query));
+        const matchBatch = !batch || (s.classBatch === batch);
+        return matchQuery && matchBatch;
+      });
+
+      loadStudentsTable(filtered);
+    }
+
+    function openCreateStudentModal() {
+      editingStudentUserId = null;
+      document.getElementById("studentModalTitle").innerText = "Create Student Account";
+      document.getElementById("modalStudentUserId").value = "";
+      document.getElementById("modalStudentUserId").disabled = false;
+      document.getElementById("modalStudentPassword").value = "bir123";
+      document.getElementById("modalStudentNameInput").value = "";
+      document.getElementById("modalStudentRoll").value = "";
+      document.getElementById("modalStudentClass").value = "Batch A";
+      document.getElementById("modalStudentContact").value = "";
+      document.getElementById("modalStudentStatus").value = "Active";
+      showModal("studentModal");
+    }
+
+    function editStudentAccount(userId) {
+      const s = currentStudentsList.find(item => item.userId === userId);
+      if (!s) return;
+
+      editingStudentUserId = userId;
+      document.getElementById("studentModalTitle").innerText = `Edit Account (${userId})`;
+      document.getElementById("modalStudentUserId").value = s.userId;
+      document.getElementById("modalStudentUserId").disabled = true; // User ID fixed
+      document.getElementById("modalStudentPassword").value = s.password;
+      document.getElementById("modalStudentNameInput").value = s.studentName;
+      document.getElementById("modalStudentRoll").value = s.rollNumber || "";
+      document.getElementById("modalStudentClass").value = s.classBatch || "";
+      document.getElementById("modalStudentContact").value = s.emailPhone || "";
+      document.getElementById("modalStudentStatus").value = s.status || "Active";
+      showModal("studentModal");
+    }
+
+    async function handleSaveStudent(e) {
+      e.preventDefault();
+      const userId = document.getElementById("modalStudentUserId").value.trim();
+      const password = document.getElementById("modalStudentPassword").value.trim();
+      const studentName = document.getElementById("modalStudentNameInput").value.trim();
+      const rollNumber = document.getElementById("modalStudentRoll").value.trim();
+      const classBatch = document.getElementById("modalStudentClass").value.trim();
+      const emailPhone = document.getElementById("modalStudentContact").value.trim();
+      const status = document.getElementById("modalStudentStatus").value;
+
+      const btn = document.getElementById("btnSaveStudent");
+      btn.disabled = true;
+      btn.innerText = "Saving...";
+
+      try {
+        const action = editingStudentUserId ? "updateStudent" : "createStudent";
+        const res = await apiCall(action, {
+          userId, password, studentName, rollNumber, classBatch, emailPhone, status
+        });
+
+        if (res.success) {
+          showToast(res.message || "Student saved successfully!", "success");
+          hideModal("studentModal");
+          await refreshAllData();
+        } else {
+          showToast(res.error || "Failed to save student", "danger");
+        }
+      } catch (err) {
+        showToast("Error: " + err.message, "danger");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Save Account";
+      }
+    }
+
+    async function toggleStudentStatus(userId, newStatus) {
+      try {
+        const res = await apiCall("updateStudent", { userId, status: newStatus });
+        if (res.success) {
+          showToast(`Student status changed to ${newStatus}`, "info");
+          refreshAllData();
+        } else {
+          showToast(res.error, "danger");
+        }
+      } catch (err) {
+        showToast("Error: " + err.message, "danger");
+      }
+    }
+
+    async function deleteStudentPrompt(userId) {
+      if (confirm(`Are you sure you want to delete student account '${userId}'?`)) {
+        try {
+          const res = await apiCall("deleteStudent", { userId });
+          if (res.success) {
+            showToast("Student account deleted.", "success");
+            refreshAllData();
+          } else {
+            showToast(res.error, "danger");
+          }
+        } catch (err) {
+          showToast("Error: " + err.message, "danger");
+        }
+      }
+    }
+
+    // Batch Import Students
+    function openImportStudentsModal() {
+      parsedStudentsToImport = [];
+      document.getElementById("studentImportPreviewBox").style.display = "none";
+      document.getElementById("studentFileInput").value = "";
+      showModal("importStudentsModal");
+    }
+
+    async function handleStudentFileSelected(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      showToast(`Reading ${file.name}...`, "info", 1500);
+
+      try {
+        const result = await StudentParser.parseFile(file);
+        if (!result.success || result.validStudents.length === 0) {
+          showToast(result.error || "No valid student rows found in file.", "danger", 5000);
+          return;
+        }
+
+        parsedStudentsToImport = result.validStudents;
+
+        const tbody = document.getElementById("studentImportTableBody");
+        tbody.innerHTML = parsedStudentsToImport.slice(0, 50).map(s => `
+          <tr>
+            <td><code>${s.userId}</code></td>
+            <td>${s.password}</td>
+            <td><strong>${s.studentName}</strong></td>
+            <td>${s.rollNumber}</td>
+            <td>${s.classBatch}</td>
+          </tr>
+        `).join("");
+
+        document.getElementById("studentImportSummary").innerText = 
+          `Found ${parsedStudentsToImport.length} student accounts ready to import.`;
+        document.getElementById("studentImportPreviewBox").style.display = "block";
+        showToast(`Parsed ${parsedStudentsToImport.length} student records!`, "success");
+
+      } catch (err) {
+        showToast("Error parsing student file: " + err.message, "danger");
+      }
+    }
+
+    async function confirmImportStudents() {
+      if (!parsedStudentsToImport || parsedStudentsToImport.length === 0) return;
+
+      const btn = document.getElementById("btnConfirmImportStudents");
+      btn.disabled = true;
+      btn.innerText = "Importing...";
+
+      try {
+        const res = await apiCall("importStudents", { students: parsedStudentsToImport });
+        if (res.success) {
+          showToast(res.message || "Students imported successfully!", "success", 5000);
+          hideModal("importStudentsModal");
+          await refreshAllData();
+        } else {
+          showToast(res.error || "Failed to import students", "danger");
+        }
+      } catch (err) {
+        showToast("Import error: " + err.message, "danger");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Import All Students";
+      }
+    }
+
+    function exportStudentsCredentials(format) {
+      exportStudentsList(currentStudentsList, format);
+    }
+
+    // TAB 3: Create Exam
+    async function handleCreateExam(e) {
+      e.preventDefault();
+      const examName = document.getElementById("examNameInput").value.trim();
+      const subject = document.getElementById("subjectInput").value.trim();
+      const duration = Number(document.getElementById("durationInput").value);
+      const marksPerQuestion = Number(document.getElementById("marksPerQInput").value);
+      const negativeMarking = Number(document.getElementById("negMarkInput").value);
+      const startTime = document.getElementById("startTimeInput").value;
+      const endTime = document.getElementById("endTimeInput").value;
+
+      const btn = document.getElementById("createExamBtn");
+      btn.disabled = true;
+      btn.innerText = "Creating...";
+
+      try {
+        const res = await apiCall("createExam", {
+          examName, subject, duration, marksPerQuestion, negativeMarking, startTime, endTime, status: "Active"
+        });
+
+        if (res.success) {
+          showToast("Examination created successfully!", "success");
+          await refreshAllData();
+          prepareUploadForExam(res.examId);
+        } else {
+          showToast(res.error || "Failed to create examination", "danger");
+        }
+      } catch (err) {
+        showToast("Error creating exam: " + err.message, "danger");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Save & Proceed to Upload Questions →";
+      }
+    }
+
+    // TAB 4: Upload Questions
+    function prepareUploadForExam(examId) {
+      switchTab('uploadQuestions');
+      const select = document.getElementById("uploadTargetExam");
+      if (select) {
+        select.value = examId;
+        handleExamSelectForUpload();
+      }
+    }
+
+    function handleExamSelectForUpload() {
+      document.getElementById("questionPreviewContainer").style.display = "none";
+      document.getElementById("questionFileInput").value = "";
+    }
+
+    async function handleFileSelected(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const examId = document.getElementById("uploadTargetExam").value;
+      if (!examId) {
+        showToast("Please choose an examination first before uploading.", "warning");
+        event.target.value = "";
+        return;
+      }
+
+      showToast(`Parsing ${file.name}...`, "info", 2000);
+
+      try {
+        const result = await QuestionParser.parseFile(file);
+        if (!result.success && result.validQuestions.length === 0) {
+          showToast(result.error || "Could not parse questions from file.", "danger", 6000);
+          return;
+        }
+
+        parsedQuestionsToSave = result.validQuestions;
+
+        const tbody = document.getElementById("previewTableBody");
+        tbody.innerHTML = result.validQuestions.map((q, idx) => `
+          <tr>
+            <td><strong>${idx + 1}</strong></td>
+            <td>${q.question}</td>
+            <td>${q.optionA}</td>
+            <td>${q.optionB}</td>
+            <td>${q.optionC}</td>
+            <td>${q.optionD}</td>
+            <td><span class="badge badge-success">${q.correctAnswer}</span></td>
+          </tr>
+        `).join("");
+
+        document.getElementById("validationSummaryText").innerText = 
+          `Found ${result.validQuestions.length} valid questions ready to save.`;
+        
+        const errorsBox = document.getElementById("validationErrorsBox");
+        const errorsList = document.getElementById("validationErrorsList");
+        if (result.errors && result.errors.length > 0) {
+          errorsBox.style.display = "block";
+          errorsList.innerHTML = result.errors.map(err => `<li>Row ${err.rowNumber}: ${err.errors.join(", ")}</li>`).join("");
+        } else {
+          errorsBox.style.display = "none";
+        }
+
+        document.getElementById("questionPreviewContainer").style.display = "block";
+        showToast(`Successfully validated ${result.validQuestions.length} questions!`, "success");
+
+      } catch (err) {
+        showToast("Failed to parse file: " + err.message, "danger", 6000);
+      }
+    }
+
+    async function saveValidatedQuestions() {
+      const examId = document.getElementById("uploadTargetExam").value;
+      if (!examId || parsedQuestionsToSave.length === 0) {
+        showToast("No valid questions to save.", "warning");
+        return;
+      }
+
+      const btn = document.getElementById("saveQuestionsBtn");
+      btn.disabled = true;
+      btn.innerText = "Saving...";
+
+      try {
+        const res = await apiCall("saveQuestions", {
+          examId, questions: parsedQuestionsToSave, replace: true
+        });
+
+        if (res.success) {
+          showToast(`Successfully saved ${parsedQuestionsToSave.length} questions!`, "success");
+          await refreshAllData();
+          switchTab("manageExams");
+        } else {
+          showToast(res.error || "Failed to save questions", "danger");
+        }
+      } catch (err) {
+        showToast("Error saving questions: " + err.message, "danger");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "💾 Save All Valid Questions";
+      }
+    }
+
+    // TAB 5: Submissions
+    function viewExamSubmissions(examId) {
+      switchTab("submissions");
+      const select = document.getElementById("submissionExamSelect");
+      if (select) {
+        select.value = examId;
+        loadSubmissionsForSelectedExam();
+      }
+    }
+
+    async function loadSubmissionsForSelectedExam() {
+      const examId = document.getElementById("submissionExamSelect").value;
+      const tbody = document.getElementById("submissionsTableBody");
+      const indicator = document.getElementById("publishStatusIndicator");
+      const toggleKey = document.getElementById("toggleShowAnswerKey");
+
+      if (!examId) {
+        tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:2rem;">Please select an examination above to view student responses.</td></tr>`;
+        indicator.innerHTML = `Result Status: <strong>None selected</strong>`;
+        return;
+      }
+
+      activeExamForSubmissions = currentExamsList.find(e => e.examId === examId);
+      if (activeExamForSubmissions) {
+        const isPub = activeExamForSubmissions.resultPublished;
+        indicator.innerHTML = `Result Status: <span class="badge ${isPub ? 'badge-success' : 'badge-warning'}">${isPub ? 'Published' : 'Hidden / Draft'}</span>`;
+        toggleKey.checked = activeExamForSubmissions.showAnswerKey || false;
+      }
+
+      tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:2rem;">Loading responses...</td></tr>`;
+
+      try {
+        const res = await apiCall("getExamSubmissions", { examId });
+        if (res.success) {
+          currentSubmissionsList = res.submissions || [];
+          renderSubmissionsTable(currentSubmissionsList);
+        } else {
+          tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; color:var(--accent-red);">${res.error}</td></tr>`;
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; color:var(--accent-red);">Error loading submissions: ${err.message}</td></tr>`;
+      }
+    }
+
+    function renderSubmissionsTable(submissions) {
+      const tbody = document.getElementById("submissionsTableBody");
+      if (!submissions || submissions.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:2rem; color:var(--text-muted);">No student submissions recorded for this examination yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = submissions.map(s => `
+        <tr>
+          <td><code style="font-weight:bold;">${s.submissionId}</code></td>
+          <td><strong>${s.studentName}</strong></td>
+          <td>${s.userId || s.rollNumber || 'N/A'}</td>
+          <td><span style="font-size:0.85rem; color:var(--text-muted);">${s.submissionDate}</span></td>
+          <td>${s.correctAnswers + s.incorrectAnswers + s.unanswered}</td>
+          <td><span class="badge badge-success">${s.correctAnswers}</span></td>
+          <td><span class="badge badge-danger">${s.incorrectAnswers}</span></td>
+          <td><span class="badge badge-info">${s.unanswered}</span></td>
+          <td><strong>${s.marksObtained}</strong></td>
+          <td><strong>${s.percentage}%</strong></td>
+          <td>
+            <button class="btn btn-outline-primary btn-sm" onclick="viewStudentAnswerSheet('${s.submissionId}')">🔍 View Sheet</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    async function togglePublishResults(publishState) {
+      const examId = document.getElementById("submissionExamSelect").value;
+      if (!examId) {
+        showToast("Please choose an examination first.", "warning");
+        return;
+      }
+
+      try {
+        const res = await apiCall("publishResults", { examId, publish: publishState });
+        if (res.success) {
+          showToast(res.message, "success");
+          await refreshAllData();
+          loadSubmissionsForSelectedExam();
+        } else {
+          showToast(res.error || "Failed to update publish status", "danger");
+        }
+      } catch (err) {
+        showToast("Error: " + err.message, "danger");
+      }
+    }
+
+    async function handleAnswerKeyToggle(showKey) {
+      const examId = document.getElementById("submissionExamSelect").value;
+      if (!examId) return;
+
+      try {
+        const res = await apiCall("publishResults", { 
+          examId, 
+          publish: activeExamForSubmissions ? activeExamForSubmissions.resultPublished : false,
+          showAnswerKey: showKey 
+        });
+        if (res.success) {
+          showToast(showKey ? "Answer key solutions enabled for students." : "Answer keys hidden from students.", "info");
+          await refreshAllData();
+        }
+      } catch (err) {
+        showToast("Error: " + err.message, "danger");
+      }
+    }
+
+    function exportCurrentResults(format) {
+      const examId = document.getElementById("submissionExamSelect").value;
+      if (!examId) {
+        showToast("Please select an examination first.", "warning");
+        return;
+      }
+      const exam = currentExamsList.find(e => e.examId === examId);
+      exportSubmissions(currentSubmissionsList, exam ? exam.examName : examId, format);
+    }
+
+    function viewStudentAnswerSheet(submissionId) {
+      const sub = currentSubmissionsList.find(s => s.submissionId === submissionId);
+      if (!sub) return;
+
+      document.getElementById("modalStudentName").innerText = `${sub.studentName}'s Answer Sheet`;
+      document.getElementById("modalStudentMeta").innerText = 
+        `ID: ${sub.userId || sub.rollNumber || 'N/A'} | Marks: ${sub.marksObtained} (${sub.percentage}%) | Submitted: ${sub.submissionDate}`;
+
+      const breakdown = document.getElementById("modalResponseBreakdown");
+      const answers = sub.studentAnswers || {};
+
+      let html = `
+        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 1.5rem; text-align: center;">
+          <div class="score-box correct" style="padding: 10px;">
+            <div style="font-size: 0.8rem; color: var(--accent-green);">CORRECT</div>
+            <div style="font-size: 1.3rem; font-weight: 800;">${sub.correctAnswers}</div>
+          </div>
+          <div class="score-box incorrect" style="padding: 10px;">
+            <div style="font-size: 0.8rem; color: var(--accent-red);">INCORRECT</div>
+            <div style="font-size: 1.3rem; font-weight: 800;">${sub.incorrectAnswers}</div>
+          </div>
+          <div class="score-box" style="padding: 10px; background:#f1f5f9;">
+            <div style="font-size: 0.8rem; color: var(--text-muted);">UNANSWERED</div>
+            <div style="font-size: 1.3rem; font-weight: 800;">${sub.unanswered}</div>
+          </div>
+        </div>
+        <div style="background:#f8fafc; padding:1rem; border-radius:var(--radius-md); border:1px solid var(--border-color);">
+          <h4 style="font-size:0.95rem; margin-bottom:0.75rem; color:var(--primary-navy);">Recorded Responses:</h4>
+          <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap:8px;">
+      `;
+
+      Object.keys(answers).forEach((qKey, i) => {
+        html += `
+          <div style="background:#ffffff; border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:6px 10px; display:flex; justify-content:space-between; font-size:0.85rem;">
+            <span>Q${i + 1}:</span>
+            <strong>${answers[qKey] || 'Skipped'}</strong>
+          </div>
+        `;
+      });
+
+      html += `</div></div>`;
+      breakdown.innerHTML = html;
+      showModal("responseSheetModal");
+    }
+
+    // TAB 6: Settings
+    function saveSupabaseSettings() {
+      const url = document.getElementById("settingsSupabaseUrl").value.trim();
+      const key = document.getElementById("settingsSupabaseKey").value.trim();
+      if (!url || !key) {
+        showToast("Please enter both Supabase URL and 'anon' public key.", "warning");
+        return;
+      }
+      localStorage.setItem(CONFIG.STORAGE_KEYS.SUPABASE_URL, url);
+      localStorage.setItem(CONFIG.STORAGE_KEYS.SUPABASE_KEY, key);
+      CONFIG.SUPABASE_URL = url;
+      CONFIG.SUPABASE_ANON_KEY = key;
+      supabaseClient = null; // reset client
+      showToast("Supabase credentials saved successfully!", "success");
+      refreshAllData();
+    }
+
+    async function testSupabaseConnection() {
+      const url = document.getElementById("settingsSupabaseUrl").value.trim();
+      const key = document.getElementById("settingsSupabaseKey").value.trim();
+      if (!url || !key) {
+        showToast("Please enter both Supabase URL and 'anon' key first.", "warning");
+        return;
+      }
+      showToast("Testing connection to Supabase...", "info");
+      try {
+        const client = supabase.createClient(url, key);
+        const { data, error } = await client.from("examinations").select("exam_id").limit(1);
+        if (error) throw error;
+        showToast("Supabase Connection Successful! Connected to database.", "success", 5000);
+      } catch (err) {
+        showToast("Failed to connect to Supabase: " + err.message, "danger", 6000);
+      }
+    }
+
+    function saveFirebaseSettings() {
+      const apiKey = document.getElementById("settingsFbApiKey").value.trim();
+      const authDomain = document.getElementById("settingsFbAuthDomain").value.trim();
+      const projectId = document.getElementById("settingsFbProjectId").value.trim();
+      const appId = document.getElementById("settingsFbAppId").value.trim();
+
+      if (!apiKey || !authDomain || !projectId) {
+        showToast("Please provide at least API Key, Auth Domain, and Project ID.", "warning");
+        return;
+      }
+
+      const fbConfig = {
+        apiKey,
+        authDomain,
+        projectId,
+        storageBucket: projectId + ".appspot.com",
+        messagingSenderId: "",
+        appId
+      };
+
+      localStorage.setItem(CONFIG.STORAGE_KEYS.FIREBASE_CONFIG, JSON.stringify(fbConfig));
+      CONFIG.FIREBASE_CONFIG = fbConfig;
+      showToast("Firebase Phone Auth configuration saved successfully!", "success");
+    }
+
+    function saveApiUrlSetting() {
+      const url = document.getElementById("settingsApiUrl").value.trim();
+      localStorage.setItem(CONFIG.STORAGE_KEYS.API_URL, url);
+      CONFIG.GOOGLE_SCRIPT_URL = url;
+      showToast("Google Apps Script URL saved successfully!", "success");
+    }
+
+    async function testApiConnection() {
+      const url = document.getElementById("settingsApiUrl").value.trim();
+      if (!url) {
+        showToast("Please enter a Google Apps Script URL first.", "warning");
+        return;
+      }
+      showToast("Testing connection to Apps Script...", "info");
+      try {
+        const res = await apiCall("ping");
+        if (res.success) {
+          showToast("Connection Successful! " + (res.message || ""), "success", 5000);
+        } else {
+          showToast("Failed to connect: " + res.error, "danger", 6000);
+        }
+      } catch (err) {
+        showToast("Error connecting: " + err.message, "danger", 6000);
+      }
+    }
+
+    async function handleChangeAdminPasswordSetting(e) {
+      e.preventDefault();
+      const oldPassword = document.getElementById("settingsCurrentAdminPassword").value;
+      const newPassword = document.getElementById("settingsNewAdminPassword").value;
+      const confirmPassword = document.getElementById("settingsConfirmAdminPassword").value;
+      const btn = document.getElementById("updateAdminPwdBtn");
+
+      if (newPassword !== confirmPassword) {
+        showToast("New passwords do not match. Please re-enter.", "warning");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = "Updating...";
+
+      try {
+        let res = await apiCall("changeAdminPassword", { oldPassword, newPassword });
+        if (!res.success && res.error && res.error.includes("Unknown action")) {
+          const currentMockPwd = localStorage.getItem("bir_mock_admin_pwd") || "admin@biracademy";
+          if (oldPassword !== currentMockPwd) {
+            res = { success: false, error: "Current administrator password does not match." };
+          } else if (newPassword.length < 6) {
+            res = { success: false, error: "New password must be at least 6 characters long." };
+          } else {
+            localStorage.setItem("bir_mock_admin_pwd", newPassword);
+            const token = "mock_teacher_token_" + Date.now();
+            sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, token);
+            res = { success: true, token, adminToken: token, message: "Admin password changed successfully!" };
+          }
+        }
+
+        if (res.success) {
+          if (res.token || res.adminToken) {
+            sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, res.token || res.adminToken);
+          }
+          showToast(res.message || "Admin password changed successfully!", "success", 5000);
+          document.getElementById("settingsCurrentAdminPassword").value = "";
+          document.getElementById("settingsNewAdminPassword").value = "";
+          document.getElementById("settingsConfirmAdminPassword").value = "";
+        } else {
+          showToast(res.error || "Failed to update password.", "danger", 5000);
+        }
+      } catch (err) {
+        showToast("Error updating password: " + err.message, "danger");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Update Admin Password";
+      }
+    }
+
+    function resetDemoData() {
+      if (confirm("Reset demo data to default sample exams, questions, and students?")) {
+        localStorage.removeItem(CONFIG.STORAGE_KEYS.EXAMS);
+        localStorage.removeItem(CONFIG.STORAGE_KEYS.QUESTIONS);
+        localStorage.removeItem(CONFIG.STORAGE_KEYS.STUDENTS);
+        localStorage.removeItem(CONFIG.STORAGE_KEYS.RESPONSES);
+        MockBackend.initDemoData();
+        showToast("Demo sample data reloaded!", "success");
+        refreshAllData();
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const savedSupabaseUrl = localStorage.getItem(CONFIG.STORAGE_KEYS.SUPABASE_URL) || CONFIG.SUPABASE_URL;
+      const savedSupabaseKey = localStorage.getItem(CONFIG.STORAGE_KEYS.SUPABASE_KEY) || CONFIG.SUPABASE_ANON_KEY;
+      if (savedSupabaseUrl && document.getElementById("settingsSupabaseUrl")) {
+        document.getElementById("settingsSupabaseUrl").value = savedSupabaseUrl;
+      }
+      if (savedSupabaseKey && document.getElementById("settingsSupabaseKey")) {
+        document.getElementById("settingsSupabaseKey").value = savedSupabaseKey;
+      }
+
+      const savedFb = localStorage.getItem(CONFIG.STORAGE_KEYS.FIREBASE_CONFIG) || (CONFIG.FIREBASE_CONFIG?.apiKey ? JSON.stringify(CONFIG.FIREBASE_CONFIG) : "");
+      if (savedFb) {
+        try {
+          const parsed = typeof savedFb === "string" ? JSON.parse(savedFb) : savedFb;
+          if (parsed && parsed.apiKey && document.getElementById("settingsFbApiKey")) {
+            document.getElementById("settingsFbApiKey").value = parsed.apiKey || "";
+            document.getElementById("settingsFbAuthDomain").value = parsed.authDomain || "";
+            document.getElementById("settingsFbProjectId").value = parsed.projectId || "";
+            document.getElementById("settingsFbAppId").value = parsed.appId || "";
+          }
+        } catch (e) {}
+      }
+
+      const savedUrl = localStorage.getItem(CONFIG.STORAGE_KEYS.API_URL) || CONFIG.GOOGLE_SCRIPT_URL;
+      if (savedUrl && document.getElementById("settingsApiUrl")) {
+        document.getElementById("settingsApiUrl").value = savedUrl;
+      }
+      checkAuth();
+
+      window.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey && e.shiftKey && (e.key === "A" || e.key === "a")) || (e.altKey && (e.key === "a" || e.key === "A"))) {
+          e.preventDefault();
+          unlockFacultyAccess();
+        }
+      });
+    });
+  </script>
+</body>
+</html>

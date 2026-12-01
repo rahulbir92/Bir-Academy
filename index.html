@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bir Academy for Competitive Examination | Online Examination Portal</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="light-portal-bg">
+
+  <!-- SIMPLE INSTITUTIONAL HEADER -->
+  <header class="portal-hero-simple">
+    <div class="container">
+      <div class="portal-hero-emblem">B</div>
+      <h1 class="portal-hero-title">Bir Academy for Competitive Examination</h1>
+      <p class="portal-hero-subtitle">Official Online Multiple Choice Examination & Assessment Portal</p>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="container">
+
+    <!-- PRIMARY STUDENT GATEWAY -->
+    <section style="max-width: 680px; margin: 2rem auto 2.5rem;" aria-label="Student Examination Portal">
+      <div class="login-gateway-card student-card" style="border-top: 5px solid var(--accent-green); padding: 2.5rem 2rem;">
+        <div class="login-gateway-icon">🎓</div>
+        <h2 style="font-size: 1.6rem; font-weight: 800; color: var(--primary-navy); margin-bottom: 0.5rem;">Student Examination Portal</h2>
+        <p style="color: var(--text-muted); font-size: 1rem; margin-bottom: 1.75rem; max-width: 500px;">
+          Log in with your User ID / Email &amp; Password, or Register as a new candidate via Email OTP verification.
+        </p>
+        <div style="display:flex; gap:12px; width:100%; max-width:480px; flex-wrap:wrap; justify-content:center;">
+          <a href="student.html?mode=login" class="btn btn-success btn-lg" style="flex:1; min-width:180px; font-size:1.05rem; padding:0.9rem; font-weight: 700; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3); text-align:center;">
+            📲 Student Login &rarr;
+          </a>
+          <a href="student.html?mode=register" class="btn btn-primary btn-lg" style="flex:1; min-width:180px; font-size:1.05rem; padding:0.9rem; font-weight: 700; box-shadow: 0 4px 12px rgba(15, 43, 92, 0.3); text-align:center;">
+            📝 New Registration &rarr;
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE EXAMINATION & RESULT NOTICE BOARD -->
+    <section class="notice-board-container" aria-label="Official Examination Notice Board">
+      
+      <div class="notice-board-header">
+        <h3>
+          <span>📢</span> Official Examination Notice Board
+        </h3>
+        <div class="notice-board-tabs">
+          <button class="notice-tab-btn active" id="tabNoticeAll" onclick="filterNotices('all')">All Notices</button>
+          <button class="notice-tab-btn" id="tabNoticeExams" onclick="filterNotices('exams')">Latest Exams Available</button>
+          <button class="notice-tab-btn" id="tabNoticeResults" onclick="filterNotices('results')">Latest Results Published</button>
+        </div>
+      </div>
+
+      <!-- Interactive Notices List -->
+      <div class="notice-list" id="noticeBoardList">
+        <div style="text-align:center; padding: 2.5rem; color: var(--text-muted);">
+          <div style="font-size: 1.8rem; margin-bottom: 8px;">⏳</div>
+          <p>Loading official notices...</p>
+        </div>
+      </div>
+
+      <!-- Notice Board Footer Bar -->
+      <div style="background:#f8fafc; border-top:1px solid var(--border-color); padding: 0.75rem 1.25rem; font-size: 0.82rem; color: var(--text-muted); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span>ℹ️ <strong>Tip:</strong> Click on any examination or result notice to log in and access your portal.</span>
+        <button class="btn btn-outline btn-sm" onclick="loadPortalNotices()">🔄 Refresh Notices</button>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- CLEAN SIMPLE FOOTER -->
+  <footer style="margin-top:auto; padding: 2rem 0; font-size:0.85rem; color:var(--text-muted); border-top:1px solid rgba(226, 232, 240, 0.8);">
+    <div class="container" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <p style="font-weight:600; color:var(--primary-navy); margin-bottom:4px;">Bir Academy for Competitive Examination</p>
+        <p>&copy; 2026 Bir Academy. All rights reserved.</p>
+      </div>
+      <div>
+        <a href="#" onclick="handleFacultyAccessClick(event)" title="Staff & Faculty Administration" style="color:var(--text-light); font-size:0.75rem; text-decoration:none; opacity:0.65; transition:opacity 0.2s;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.65'">
+          🔒 Faculty Access
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js?v=2.2"></script>
+  <script src="script.js?v=2.2"></script>
+  <script>
+    let allExamsData = [];
+    let currentFilter = 'all';
+
+    async function loadPortalNotices() {
+      const container = document.getElementById("noticeBoardList");
+      container.innerHTML = `
+        <div style="text-align:center; padding: 2.5rem; color: var(--text-muted);">
+          <p>Loading latest examination bulletins...</p>
+        </div>
+      `;
+
+      try {
+        const res = await apiCall("getExams");
+        if (!res.success || !res.exams || res.exams.length === 0) {
+          container.innerHTML = `
+            <div style="text-align:center; padding: 2.5rem; color: var(--text-muted);">
+              <p style="font-size:1.05rem;">No examination notices published at this moment.</p>
+            </div>
+          `;
+          return;
+        }
+
+        allExamsData = res.exams;
+        renderNotices();
+
+      } catch (err) {
+        container.innerHTML = `
+          <div style="text-align:center; padding: 2rem; color: var(--accent-red);">
+            <p>Failed to load notices: ${err.message}</p>
+          </div>
+        `;
+      }
+    }
+
+    function renderNotices() {
+      const container = document.getElementById("noticeBoardList");
+      const activeExams = allExamsData.filter(e => e.status === "Active");
+      const publishedExams = allExamsData.filter(e => e.resultPublished === true);
+
+      let notices = [];
+
+      // 1. Add Exam Available Notices
+      if (currentFilter === 'all' || currentFilter === 'exams') {
+        activeExams.forEach(exam => {
+          notices.push({
+            type: 'exam',
+            examId: exam.examId,
+            title: `Latest Exam Available: ${exam.examName}`,
+            subject: exam.subject,
+            meta: `⏱️ Duration: ${exam.duration} mins | ❓ Questions: ${exam.totalQuestions || 'N/A'} | 🎯 Marks: ${exam.totalMarks || (exam.totalQuestions * exam.marksPerQuestion)}`,
+            badge: `<span class="badge badge-success"><span class="pulse-dot"></span> LIVE / ACTIVE</span>`,
+            actionLabel: `Login to Attempt Exam &rarr;`
+          });
+        });
+      }
+
+      // 2. Add Result Published Notices
+      if (currentFilter === 'all' || currentFilter === 'results') {
+        publishedExams.forEach(exam => {
+          notices.push({
+            type: 'result',
+            examId: exam.examId,
+            title: `Latest Result Published: ${exam.examName}`,
+            subject: exam.subject,
+            meta: `Official Scorecards & Statements of Marks for ${exam.subject} have been published.`,
+            badge: `<span class="badge" style="background:#eff6ff; color:#1e3a8a; border:1px solid #bfdbfe;">🏆 RESULT PUBLISHED</span>`,
+            actionLabel: `Login to View Scorecard &rarr;`
+          });
+        });
+      }
+
+      if (notices.length === 0) {
+        container.innerHTML = `
+          <div style="text-align:center; padding: 2.5rem; color: var(--text-muted);">
+            <p>No notices matching the selected filter.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = notices.map(item => `
+        <div class="notice-item" onclick="handleNoticeClick('${item.type}', '${item.examId}')" title="Click to log in and access this examination">
+          <div class="notice-item-left">
+            <div class="notice-icon-badge">${item.type === 'exam' ? '📝' : '🏆'}</div>
+            <div>
+              <div class="notice-title">
+                <span>${item.title}</span>
+                ${item.badge}
+              </div>
+              <div class="notice-meta">
+                <strong>Subject:</strong> ${item.subject} &nbsp;|&nbsp; ${item.meta}
+              </div>
+            </div>
+          </div>
+          <div class="notice-action-pill">
+            ${item.actionLabel}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function filterNotices(filterType) {
+      currentFilter = filterType;
+      
+      const tabs = ['all', 'exams', 'results'];
+      tabs.forEach(t => {
+        const btn = document.getElementById(`tabNotice${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        if (btn) {
+          if (t === filterType) {
+            btn.classList.add('active');
+          } else {
+            btn.classList.remove('active');
+          }
+        }
+      });
+
+      renderNotices();
+    }
+
+    // REDIRECT TO LOGIN PAGE ON NOTICE CLICK
+    function handleNoticeClick(type, examId) {
+      showToast("Redirecting to Student Login to access examination...", "info", 1500);
+      setTimeout(() => {
+        if (type === 'exam') {
+          window.location.href = `student.html?examId=${encodeURIComponent(examId)}`;
+        } else {
+          window.location.href = `student.html?notice=result&examId=${encodeURIComponent(examId)}`;
+        }
+      }, 300);
+    }
+
+    // Faculty Access Verification (Blocks Unauthorized Student Clicks with 'Access Denied')
+    function handleFacultyAccessClick(e) {
+      if (e) e.preventDefault();
+      
+      const passkey = prompt("🔒 Bir Academy Security Verification\nEnter Faculty Authorization Passkey:");
+      
+      const validPasskeys = ["admin", "admin@biracademy", "biradmin", "bir2026"];
+      const currentMockPwd = localStorage.getItem("bir_mock_admin_pwd");
+      if (currentMockPwd) validPasskeys.push(currentMockPwd);
+
+      if (passkey && validPasskeys.includes(passkey.trim())) {
+        sessionStorage.setItem("faculty_unlocked", "true");
+        window.location.href = "teacher.html?access=faculty";
+      } else {
+        showToast("🚫 Access Denied: Unauthorized access to faculty portal.", "danger", 5000);
+        alert("Access Denied: You do not have permission to access the administrative portal.");
+      }
+    }
+
+    // Discreet Faculty Access Shortcuts (Ctrl+Shift+A or Alt+A or Triple-Click Emblem)
+    let emblemClicks = 0;
+    let emblemTimer = null;
+
+    document.addEventListener("DOMContentLoaded", () => {
+      loadPortalNotices();
+
+      const emblem = document.querySelector(".portal-hero-emblem");
+      if (emblem) {
+        emblem.style.cursor = "default";
+        emblem.title = "Bir Academy";
+        emblem.addEventListener("click", () => {
+          emblemClicks++;
+          if (emblemTimer) clearTimeout(emblemTimer);
+          if (emblemClicks >= 3) {
+            window.location.href = "teacher.html?access=faculty";
+          } else {
+            emblemTimer = setTimeout(() => { emblemClicks = 0; }, 1200);
+          }
+        });
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey && e.shiftKey && (e.key === "A" || e.key === "a")) || (e.altKey && (e.key === "a" || e.key === "A"))) {
+          e.preventDefault();
+          window.location.href = "teacher.html?access=faculty";
+        }
+      });
+    });
+  </script>
+</body>
+</html>

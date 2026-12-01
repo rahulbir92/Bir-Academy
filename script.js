@@ -1,0 +1,2004 @@
+/**
+ * BIR ACADEMY FOR COMPETITIVE EXAMINATION
+ * Common Application JavaScript (script.js)
+ * 
+ * Provides:
+ * - API Client Bridge (Google Apps Script / Local Mock Backend)
+ * - Complete Mock Database Engine (Exams, Questions, Students, Responses)
+ * - Student Account Management & Authentication
+ * - Excel/CSV Question & Student Account Parsers with SheetJS
+ * - Sample Templates and Credential Exporters
+ * - UI Dialogs, Modals, and Notifications
+ */
+
+// ==========================================
+// TOAST NOTIFICATIONS & UI HELPERS
+// ==========================================
+
+function showToast(message, type = "info", duration = 4000) {
+  let container = document.getElementById("toast-container");
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "toast-container";
+    document.body.appendChild(container);
+  }
+
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${type}`;
+  
+  let icon = "ℹ️";
+  if (type === "success") icon = "✅";
+  if (type === "danger") icon = "❌";
+  if (type === "warning") icon = "⚠️";
+  
+  toast.innerHTML = `
+    <div style="display:flex; align-items:center; gap:8px;">
+      <span>${icon}</span>
+      <span>${message}</span>
+    </div>
+    <button style="background:none; border:none; cursor:pointer; color:#94a3b8; font-size:1.1rem;" onclick="this.parentElement.remove()">×</button>
+  `;
+  
+  container.appendChild(toast);
+  setTimeout(() => {
+    if (toast.parentElement) toast.remove();
+  }, duration);
+}
+
+function showModal(modalId) {
+  const modal = document.getElementById(modalId);
+  if (modal) {
+    modal.classList.add("show");
+    document.body.style.overflow = "hidden";
+  }
+}
+
+function hideModal(modalId) {
+  const modal = document.getElementById(modalId);
+  if (modal) {
+    modal.classList.remove("show");
+    document.body.style.overflow = "";
+  }
+}
+
+function getUrlParam(param) {
+  const urlParams = new URLSearchParams(window.location.search);
+  return urlParams.get(param);
+}
+
+/**
+ * Universal HTML Sanitizer to prevent Cross-Site Scripting (XSS)
+ */
+function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+let supabaseClient = null;
+function getSupabase() {
+  if (!supabaseClient && typeof supabase !== "undefined" && CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY) {
+    try {
+      supabaseClient = supabase.createClient(CONFIG.SUPABASE_URL.trim(), CONFIG.SUPABASE_ANON_KEY.trim());
+    } catch (e) {
+      console.error("Failed to initialize Supabase client:", e);
+    }
+  }
+  return supabaseClient;
+}
+
+const SupabaseBackend = {
+  getClient() {
+    const client = getSupabase();
+    if (!client) throw new Error("Supabase is not initialized. Please verify SUPABASE_URL and SUPABASE_ANON_KEY in config.js");
+    return client;
+  },
+
+  async handleRequest(action, params) {
+    const client = this.getClient();
+
+    switch (action) {
+      case "ping":
+        return { success: true, message: "Supabase connection active.", isSupabase: true };
+
+      case "teacherLogin": {
+        const adminPwd = localStorage.getItem("bir_mock_admin_pwd") || "admin@biracademy";
+        if (params.password === adminPwd) {
+          const token = "sp_teacher_" + Date.now();
+          sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, token);
+          return { success: true, token, adminToken: token, message: "Teacher authentication successful" };
+        }
+        return { success: false, error: "Invalid administrator password." };
+      }
+
+      case "changeAdminPassword": {
+        const oldPassword = String(params.oldPassword || "").trim();
+        const newPassword = String(params.newPassword || "").trim();
+        const currentAdminPwd = localStorage.getItem("bir_mock_admin_pwd") || "admin@biracademy";
+        if (oldPassword !== currentAdminPwd) {
+          return { success: false, error: "Current administrator password does not match." };
+        }
+        if (newPassword.length < 6) {
+          return { success: false, error: "New password must be at least 6 characters long." };
+        }
+        localStorage.setItem("bir_mock_admin_pwd", newPassword);
+        const token = "sp_teacher_" + Date.now();
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, token);
+        return { success: true, token, adminToken: token, message: "Administrator password updated successfully." };
+      }
+
+      case "getExams": {
+        const { data: exams, error: exErr } = await client.from("examinations").select("*").order("created_at", { ascending: false });
+        if (exErr) throw exErr;
+
+        const { data: questions } = await client.from("questions").select("exam_id");
+        const { data: submissions } = await client.from("submissions").select("exam_id");
+
+        const qCounts = {};
+        (questions || []).forEach(q => { qCounts[q.exam_id] = (qCounts[q.exam_id] || 0) + 1; });
+        const subCounts = {};
+        (submissions || []).forEach(s => { subCounts[s.exam_id] = (subCounts[s.exam_id] || 0) + 1; });
+
+        const mapped = (exams || []).map(e => ({
+          examId: e.exam_id,
+          examName: e.exam_name,
+          subject: e.subject || "General",
+          duration: Number(e.duration) || 30,
+          totalMarks: Number(e.total_marks) || 100,
+          marksPerQuestion: Number(e.marks_per_question) || 1,
+          negativeMarking: Number(e.negative_marking) || 0,
+          status: e.status || "Active",
+          resultPublished: !!e.result_published,
+          showAnswerKey: typeof e.show_answer_key !== "undefined" ? !!e.show_answer_key : true,
+          startTime: e.start_time || "",
+          endTime: e.end_time || "",
+          createdAt: e.created_at,
+          totalQuestions: qCounts[e.exam_id] || 0,
+          totalSubmissions: subCounts[e.exam_id] || 0
+        }));
+
+        return { success: true, exams: mapped };
+      }
+
+      case "createExam": {
+        const examId = params.examId || "EXAM-" + Math.random().toString(36).substr(2, 6).toUpperCase();
+        const newRow = {
+          exam_id: examId,
+          exam_name: params.examName || "Untitled Exam",
+          subject: params.subject || "General",
+          duration: Number(params.duration) || 30,
+          total_marks: Number(params.totalMarks) || 100,
+          marks_per_question: Number(params.marksPerQuestion) || 1,
+          negative_marking: Number(params.negativeMarking) || 0,
+          status: params.status || "Active",
+          result_published: params.resultPublished === true || params.resultPublished === "Yes",
+          show_answer_key: params.showAnswerKey === true || params.showAnswerKey === "Yes",
+          start_time: params.startTime || "",
+          end_time: params.endTime || ""
+        };
+
+        const { error } = await client.from("examinations").insert([newRow]);
+        if (error) throw error;
+        return { success: true, examId, message: "Exam created successfully!" };
+      }
+
+      case "saveQuestions": {
+        const { examId, questions } = params;
+        if (!examId || !questions || !questions.length) {
+          return { success: false, error: "No questions provided." };
+        }
+
+        // Delete previous questions for this exam
+        await client.from("questions").delete().eq("exam_id", examId);
+
+        const rows = questions.map((q, idx) => ({
+          question_id: q.questionId || `Q_${idx + 1}_${Math.random().toString(36).substr(2, 4)}`,
+          exam_id: examId,
+          question: q.question,
+          option_a: q.optionA,
+          option_b: q.optionB,
+          option_c: q.optionC,
+          option_d: q.optionD,
+          correct_answer: String(q.correctAnswer).trim().toUpperCase()
+        }));
+
+        const { error } = await client.from("questions").insert(rows);
+        if (error) throw error;
+
+        // Auto update totalMarks
+        const { data: examData } = await client.from("examinations").select("marks_per_question").eq("exam_id", examId).single();
+        const marksPerQ = examData ? Number(examData.marks_per_question) || 1 : 1;
+        await client.from("examinations").update({ total_marks: rows.length * marksPerQ }).eq("exam_id", examId);
+
+        return { success: true, count: rows.length, message: `Saved ${rows.length} questions successfully!` };
+      }
+
+      case "updateExamStatus": {
+        const { error } = await client.from("examinations").update({ status: params.status }).eq("exam_id", params.examId);
+        if (error) throw error;
+        return { success: true, message: `Exam status changed to ${params.status}` };
+      }
+
+      case "publishResults": {
+        const isPub = (params.publish === true || params.publish === "true" || params.publish === "Yes");
+        const updates = { result_published: isPub };
+        if (typeof params.showAnswerKey !== "undefined") {
+          updates.show_answer_key = (params.showAnswerKey === true || params.showAnswerKey === "true" || params.showAnswerKey === "Yes");
+        }
+        const { error } = await client.from("examinations").update(updates).eq("exam_id", params.examId);
+        if (error) throw error;
+        return { success: true, published: isPub, message: isPub ? "Results published successfully!" : "Results unpublished (draft mode)." };
+      }
+
+      case "deleteExam": {
+        await client.from("submissions").delete().eq("exam_id", params.examId);
+        await client.from("questions").delete().eq("exam_id", params.examId);
+        const { error } = await client.from("examinations").delete().eq("exam_id", params.examId);
+        if (error) throw error;
+        return { success: true, message: "Exam and associated records deleted." };
+      }
+
+      case "getStudents": {
+        const { data, error } = await client.from("students").select("*").order("created_at", { ascending: false });
+        if (error) throw error;
+        const students = (data || []).map(s => ({
+          userId: s.user_id,
+          password: s.password,
+          studentName: s.student_name,
+          rollNumber: s.roll_number || s.user_id,
+          classBatch: s.class_batch || "General",
+          emailPhone: s.email_phone || "",
+          status: s.status || "Active",
+          createdAt: s.created_at
+        }));
+        return { success: true, students };
+      }
+
+      case "createStudent": {
+        const { userId, password, studentName, rollNumber, classBatch, emailPhone, status } = params;
+        if (!userId || !password || !studentName) {
+          return { success: false, error: "User ID, Password, and Student Name are required." };
+        }
+        const { error } = await client.from("students").insert([{
+          user_id: userId.trim(),
+          password: password.trim(),
+          student_name: studentName.trim(),
+          roll_number: (rollNumber || userId).trim(),
+          class_batch: (classBatch || "General").trim(),
+          email_phone: (emailPhone || "").trim(),
+          status: status || "Active"
+        }]);
+        if (error) {
+          if (error.code === "23505") return { success: false, error: `Student with User ID '${userId}' already exists.` };
+          throw error;
+        }
+        return { success: true, message: `Student '${studentName}' created successfully!` };
+      }
+
+      case "importStudents": {
+        const incoming = params.students || [];
+        if (!incoming.length) return { success: false, error: "No students provided for import." };
+
+        const rows = incoming.map(s => ({
+          user_id: String(s.userId || "").trim(),
+          password: String(s.password || "bir123").trim(),
+          student_name: String(s.studentName || "").trim(),
+          roll_number: String(s.rollNumber || s.userId || "").trim(),
+          class_batch: String(s.classBatch || "General").trim(),
+          email_phone: String(s.emailPhone || "").trim(),
+          status: s.status || "Active"
+        })).filter(s => s.user_id && s.student_name);
+
+        const { data, error } = await client.from("students").upsert(rows, { onConflict: "user_id" }).select();
+        if (error) throw error;
+        return { success: true, imported: (data || rows).length, message: `Imported ${rows.length} students successfully!` };
+      }
+
+      case "updateStudent": {
+        const { userId } = params;
+        const updates = {};
+        if (params.password) updates.password = params.password;
+        if (params.studentName) updates.student_name = params.studentName;
+        if (params.rollNumber) updates.roll_number = params.rollNumber;
+        if (params.classBatch) updates.class_batch = params.classBatch;
+        if (params.emailPhone) updates.email_phone = params.emailPhone;
+        if (params.status) updates.status = params.status;
+
+        const { error } = await client.from("students").update(updates).eq("user_id", userId);
+        if (error) throw error;
+        return { success: true, message: "Student account updated successfully!" };
+      }
+
+      case "deleteStudent": {
+        const { error } = await client.from("students").delete().eq("user_id", params.userId);
+        if (error) throw error;
+        return { success: true, message: "Student account deleted." };
+      }
+
+      case "registerNewStudentWithEmailOtp":
+      case "registerNewStudentWithOtp":
+      case "registerOrLoginWithPhone": {
+        const email = String(params.email || "").trim().toLowerCase();
+        const phone = String(params.phone || "").replace(/[^0-9]/g, "");
+        const rawPassword = String(params.password || "").trim();
+
+        if (email && !email.includes("@")) return { success: false, error: "Please enter a valid email address." };
+        if (!email && phone.length !== 10) return { success: false, error: "Please provide a valid email or 10-digit mobile number." };
+        if (!rawPassword || rawPassword.length < 5) {
+          return { success: false, error: "Please choose a password with at least 5 characters." };
+        }
+
+        // Search existing student in Supabase
+        const { data: allStudents, error: listErr } = await client.from("students").select("*");
+        if (listErr) throw listErr;
+
+        let existing = (allStudents || []).find(s => {
+          const sContact = String(s.email_phone || s.phone || s.email || "").trim().toLowerCase();
+          const sPhone = sContact.replace(/[^0-9]/g, "");
+          return (email && sContact.includes(email)) || (phone && (sPhone.includes(phone) || (sPhone.length >= 10 && phone.includes(sPhone.slice(-10)))));
+        });
+
+        if (existing) {
+          return {
+            success: false,
+            error: `An account already exists for ${email || phone}! User ID: '${existing.user_id}'. Please log in with your credentials.`
+          };
+        }
+
+        // New student registration in Supabase
+        const newName = (params.studentName || "").trim() || "Student Candidate";
+        const newBatch = (params.classBatch || "").trim() || "General Batch";
+        const randomId = Math.floor(1000 + Math.random() * 9000).toString();
+        const newRoll = (params.rollNumber || "").trim() || ("BIR-" + (phone ? phone.slice(-4) : randomId));
+        let newUserId = "STD" + (phone ? phone.slice(-4) : randomId);
+
+        const newRow = {
+          user_id: newUserId,
+          password: rawPassword,
+          student_name: newName,
+          roll_number: newRoll,
+          class_batch: newBatch,
+          email_phone: email || phone,
+          status: "Active"
+        };
+
+        const { error: insErr } = await client.from("students").insert([newRow]);
+        if (insErr) {
+          newRow.user_id = "STD-" + Math.random().toString(36).substr(2, 4).toUpperCase();
+          await client.from("students").insert([newRow]);
+        }
+
+        const safeStudent = {
+          userId: newRow.user_id,
+          studentName: newRow.student_name,
+          rollNumber: newRow.roll_number,
+          classBatch: newRow.class_batch,
+          emailPhone: email || phone,
+          status: "Active"
+        };
+
+        const token = "email_auth_" + Date.now();
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.STUDENT_AUTH, token);
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.CURRENT_STUDENT, JSON.stringify(safeStudent));
+
+        return { 
+          success: true, 
+          student: safeStudent, 
+          token, 
+          message: `Registration successful! Your assigned User ID is ${safeStudent.userId}. You can now log in anytime using this User ID, your email, and your password.` 
+        };
+      }
+
+      case "studentLogin": {
+        const { userId, password } = params;
+        if (!userId || !password) return { success: false, error: "Please enter both User ID / Email / Mobile and Password." };
+
+        const { data: allStudents, error } = await client.from("students").select("*");
+        if (error) throw error;
+
+        const cleanInput = String(userId).trim().toLowerCase();
+        const cleanDigits = cleanInput.replace(/[^0-9]/g, "");
+
+        const data = (allStudents || []).find(s => {
+          const sUid = String(s.user_id || "").toLowerCase();
+          const sContact = String(s.email_phone || s.phone || s.email || "").toLowerCase();
+          const sPhone = sContact.replace(/[^0-9]/g, "");
+          return sUid === cleanInput || sContact === cleanInput || sContact.includes(cleanInput) || (cleanDigits.length >= 10 && sPhone.includes(cleanDigits.slice(-10)));
+        });
+
+        if (!data) return { success: false, error: `Student account '${userId}' not found. If new candidate, please Register first.` };
+        if (data.password !== String(password).trim()) return { success: false, error: "Incorrect password. Please verify your credentials." };
+        if (data.status !== "Active") return { success: false, error: "Your student account is deactivated. Please contact your instructor." };
+
+        const safeStudent = {
+          userId: data.user_id,
+          studentName: data.student_name,
+          rollNumber: data.roll_number || data.user_id,
+          classBatch: data.class_batch || "General",
+          emailPhone: data.email_phone || "",
+          status: data.status
+        };
+
+        const token = "sp_stu_" + Date.now();
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.STUDENT_AUTH, token);
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.CURRENT_STUDENT, JSON.stringify(safeStudent));
+
+        return { success: true, token, student: safeStudent, message: `Login successful! Welcome, ${safeStudent.studentName}` };
+      }
+
+      case "requestPasswordChangeOtp": {
+        const { userId, currentPassword } = params;
+        const { data } = await client.from("students").select("password").ilike("user_id", userId.trim()).single();
+        if (!data || data.password !== currentPassword) {
+          return { success: false, error: "Current password does not match." };
+        }
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        sessionStorage.setItem("MOCK_OTP_" + userId.toLowerCase(), JSON.stringify({ otp, expiresAt: Date.now() + 600000 }));
+        return { success: true, otp, message: "Verification OTP generated." };
+      }
+
+      case "verifyOtpAndChangePassword": {
+        const { userId, currentPassword, newPassword, otp } = params;
+        const stored = sessionStorage.getItem("MOCK_OTP_" + userId.toLowerCase());
+        if (!stored) return { success: false, error: "No active OTP request found." };
+        const parsed = JSON.parse(stored);
+        if (Date.now() > parsed.expiresAt) return { success: false, error: "OTP has expired." };
+        if (String(parsed.otp).trim() !== String(otp).trim()) return { success: false, error: "Invalid OTP code." };
+
+        const { error } = await client.from("students").update({ password: String(newPassword).trim() }).ilike("user_id", userId.trim());
+        if (error) throw error;
+        sessionStorage.removeItem("MOCK_OTP_" + userId.toLowerCase());
+        return { success: true, message: "Password updated successfully!" };
+      }
+
+      case "getStudentDashboard": {
+        const { userId } = params;
+        const { data: exams } = await client.from("examinations").select("*").eq("status", "Active");
+        const { data: questions } = await client.from("questions").select("exam_id");
+        const { data: submissions } = await client.from("submissions").select("*").ilike("user_id", userId.trim());
+
+        const qCounts = {};
+        (questions || []).forEach(q => { qCounts[q.exam_id] = (qCounts[q.exam_id] || 0) + 1; });
+
+        const activeExams = (exams || []).map(e => ({
+          examId: e.exam_id,
+          examName: e.exam_name,
+          subject: e.subject || "General",
+          duration: Number(e.duration) || 30,
+          totalMarks: Number(e.total_marks) || 100,
+          marksPerQuestion: Number(e.marks_per_question) || 1,
+          negativeMarking: Number(e.negative_marking) || 0,
+          status: e.status,
+          resultPublished: !!e.result_published,
+          showAnswerKey: typeof e.show_answer_key !== "undefined" ? !!e.show_answer_key : true,
+          startTime: e.start_time || "",
+          endTime: e.end_time || "",
+          totalQuestions: qCounts[e.exam_id] || 0
+        }));
+
+        const mySubmissions = (submissions || []).map(s => {
+          const matchedExam = (exams || []).find(e => e.exam_id === s.exam_id) || {};
+          const isPub = !!matchedExam.result_published;
+          return {
+            submissionId: s.submission_id,
+            examId: s.exam_id,
+            examName: matchedExam.exam_name || "Examination",
+            subject: matchedExam.subject || "General",
+            submissionDate: s.submission_date ? new Date(s.submission_date).toLocaleString() : "",
+            correctAnswers: isPub ? s.correct_answers : null,
+            incorrectAnswers: isPub ? s.incorrect_answers : null,
+            unanswered: isPub ? s.unanswered : null,
+            totalQuestions: (s.correct_answers || 0) + (s.incorrect_answers || 0) + (s.unanswered || 0),
+            marksObtained: isPub ? s.marks_obtained : null,
+            totalMarks: matchedExam.total_marks || 100,
+            percentage: isPub ? s.percentage : null,
+            resultPublished: isPub,
+            showAnswerKey: !!matchedExam.show_answer_key
+          };
+        });
+
+        return { success: true, exams: activeExams, submissions: mySubmissions };
+      }
+
+      case "getExamForStudent": {
+        const { examId } = params;
+        const { data: exam, error: exErr } = await client.from("examinations").select("*").eq("exam_id", examId).single();
+        if (exErr || !exam) return { success: false, error: "Examination not found." };
+        if (exam.status !== "Active") return { success: false, error: "This examination is not active." };
+
+        // Fetch questions WITHOUT correct_answer
+        const { data: questions, error: qErr } = await client
+          .from("questions")
+          .select("question_id, exam_id, question, option_a, option_b, option_c, option_d")
+          .eq("exam_id", examId);
+
+        if (qErr || !questions || !questions.length) {
+          return { success: false, error: "No questions uploaded for this exam yet." };
+        }
+
+        const sanitized = questions.map(q => ({
+          questionId: q.question_id,
+          question: q.question,
+          optionA: q.option_a,
+          optionB: q.option_b,
+          optionC: q.option_c,
+          optionD: q.option_d
+        }));
+
+        return {
+          success: true,
+          exam: {
+            examId: exam.exam_id,
+            examName: exam.exam_name,
+            subject: exam.subject,
+            duration: Number(exam.duration) || 30,
+            totalMarks: Number(exam.total_marks) || 100,
+            marksPerQuestion: Number(exam.marks_per_question) || 1,
+            negativeMarking: Number(exam.negative_marking) || 0,
+            startTime: exam.start_time,
+            endTime: exam.end_time
+          },
+          totalQuestions: sanitized.length,
+          questions: sanitized
+        };
+      }
+
+      case "submitExam": {
+        const { examId, userId, studentName, rollNumber, institution, answers = {} } = params;
+        if (!examId || !studentName) return { success: false, error: "Missing required details." };
+
+        // Duplicate submission check
+        if (userId) {
+          const { data: dup } = await client.from("submissions").select("submission_id").eq("exam_id", examId).ilike("user_id", userId.trim());
+          if (dup && dup.length > 0) {
+            return { success: false, error: "You have already submitted this examination! Duplicate attempts are rejected." };
+          }
+        }
+
+        const { data: exam } = await client.from("examinations").select("*").eq("exam_id", examId).single();
+        const { data: questions } = await client.from("questions").select("*").eq("exam_id", examId);
+
+        if (!questions || !questions.length) return { success: false, error: "No questions found for this exam." };
+
+        const marksPerQ = Number(exam?.marks_per_question) || 1;
+        const negMark = Number(exam?.negative_marking) || 0;
+
+        let correctCount = 0;
+        let incorrectCount = 0;
+        let unansweredCount = 0;
+
+        questions.forEach(q => {
+          const choice = answers[q.question_id];
+          if (!choice || String(choice).trim() === "") {
+            unansweredCount++;
+          } else if (String(choice).trim().toUpperCase() === String(q.correct_answer).trim().toUpperCase()) {
+            correctCount++;
+          } else {
+            incorrectCount++;
+          }
+        });
+
+        const rawMarks = (correctCount * marksPerQ) - (incorrectCount * negMark);
+        const maxMarks = questions.length * marksPerQ;
+        const marksObtained = Math.max(0, Math.round(rawMarks * 100) / 100);
+        const percentage = maxMarks > 0 ? Math.round((marksObtained / maxMarks) * 10000) / 100 : 0;
+
+        const submissionId = "BIR-" + new Date().getFullYear() + "-" + Math.random().toString(36).substr(2, 6).toUpperCase();
+        const submissionDate = new Date().toISOString();
+
+        const { error: insErr } = await client.from("submissions").insert([{
+          submission_id: submissionId,
+          exam_id: examId,
+          user_id: userId || "",
+          student_name: studentName,
+          roll_number: rollNumber || userId || "",
+          institution: institution || "General",
+          submission_date: submissionDate,
+          student_answers: answers,
+          correct_answers: correctCount,
+          incorrect_answers: incorrectCount,
+          unanswered: unansweredCount,
+          marks_obtained: marksObtained,
+          percentage: percentage,
+          status: "Submitted"
+        }]);
+
+        if (insErr) throw insErr;
+
+        return {
+          success: true,
+          submissionId,
+          studentName,
+          examName: exam?.exam_name || "Examination",
+          submissionDate: new Date(submissionDate).toLocaleString(),
+          message: "Your examination has been submitted successfully. Results will be available after publication by the teacher."
+        };
+      }
+
+      case "getExamSubmissions": {
+        const { examId } = params;
+        const { data, error } = await client.from("submissions").select("*").eq("exam_id", examId).order("submission_date", { ascending: false });
+        if (error) throw error;
+
+        const submissions = (data || []).map(s => ({
+          submissionId: s.submission_id,
+          examId: s.exam_id,
+          userId: s.user_id,
+          studentName: s.student_name,
+          rollNumber: s.roll_number,
+          institution: s.institution,
+          submissionDate: s.submission_date ? new Date(s.submission_date).toLocaleString() : "",
+          studentAnswers: s.student_answers || {},
+          correctAnswers: s.correct_answers || 0,
+          incorrectAnswers: s.incorrect_answers || 0,
+          unanswered: s.unanswered || 0,
+          marksObtained: s.marks_obtained || 0,
+          percentage: s.percentage || 0,
+          status: s.status || "Submitted"
+        }));
+
+        return { success: true, submissions };
+      }
+
+      case "checkStudentResult": {
+        const { examId, query } = params;
+        const { data: exam, error: exErr } = await client.from("examinations").select("*").eq("exam_id", examId).single();
+        if (exErr || !exam) return { success: false, error: "Examination not found." };
+
+        if (!exam.result_published) {
+          return {
+            success: false,
+            published: false,
+            message: `Results for '${exam.exam_name}' have not been published yet. Please check back later.`
+          };
+        }
+
+        // Query submission by submission_id, user_id, or roll_number
+        const qStr = String(query || "").trim();
+        const { data: subs, error: subErr } = await client.from("submissions").select("*").eq("exam_id", examId);
+        if (subErr || !subs) return { success: false, error: "No records found." };
+
+        const matched = subs.find(s =>
+          s.submission_id?.toLowerCase() === qStr.toLowerCase() ||
+          s.user_id?.toLowerCase() === qStr.toLowerCase() ||
+          s.roll_number?.toLowerCase() === qStr.toLowerCase()
+        );
+
+        if (!matched) return { success: false, error: `No matching submission found for '${qStr}' in this examination.` };
+
+        let questionsDetail = [];
+        if (exam.show_answer_key) {
+          const { data: questions } = await client.from("questions").select("*").eq("exam_id", examId);
+          const studentAnswers = matched.student_answers || {};
+
+          questionsDetail = (questions || []).map(q => {
+            const studentChoice = studentAnswers[q.question_id] || "Not Attempted";
+            const correctChoice = String(q.correct_answer).trim().toUpperCase();
+            return {
+              questionId: q.question_id,
+              question: q.question,
+              optionA: q.option_a,
+              optionB: q.option_b,
+              optionC: q.option_c,
+              optionD: q.option_d,
+              studentAnswer: studentChoice,
+              correctAnswer: correctChoice,
+              isCorrect: studentChoice === correctChoice
+            };
+          });
+        }
+
+        return {
+          success: true,
+          published: true,
+          submissionId: matched.submission_id,
+          examId: matched.exam_id,
+          userId: matched.user_id,
+          studentName: matched.student_name,
+          rollNumber: matched.roll_number,
+          institution: matched.institution,
+          submissionDate: matched.submission_date ? new Date(matched.submission_date).toLocaleString() : "",
+          correctAnswers: matched.correct_answers || 0,
+          incorrectAnswers: matched.incorrect_answers || 0,
+          unanswered: matched.unanswered || 0,
+          totalQuestions: (matched.correct_answers || 0) + (matched.incorrect_answers || 0) + (matched.unanswered || 0),
+          marksObtained: matched.marks_obtained || 0,
+          totalMarks: Number(exam.total_marks) || 100,
+          percentage: matched.percentage || 0,
+          status: matched.status || "Evaluated",
+          examName: exam.exam_name,
+          subject: exam.subject,
+          showAnswerKey: !!exam.show_answer_key,
+          questionsDetail
+        };
+      }
+
+      default:
+        return { success: false, error: "Action not supported in SupabaseBackend: " + action };
+    }
+  }
+};
+
+// ==========================================
+// API CLIENT BRIDGE
+// ==========================================
+
+async function apiCall(action, params = {}) {
+  const payload = { action, ...params };
+  
+  // Auto-inject session authentication tokens
+  if (!payload.adminToken) {
+    const adminToken = sessionStorage.getItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH);
+    if (adminToken) payload.adminToken = adminToken;
+  }
+  if (!payload.studentToken) {
+    const studentToken = sessionStorage.getItem(CONFIG.STORAGE_KEYS.STUDENT_AUTH);
+    if (studentToken) payload.studentToken = studentToken;
+  }
+  
+  // 1. If Supabase is configured, use lightning-fast Supabase Cloud Database (Handles 500+ concurrent students)
+  // Note: Email dispatch actions are forwarded to Google Apps Script (if configured) since Supabase client cannot send Gmail directly.
+  if (action !== "sendRegistrationEmailOtp" && CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && typeof supabase !== "undefined") {
+    try {
+      return await SupabaseBackend.handleRequest(action, payload);
+    } catch (err) {
+      console.error("Supabase API error:", err);
+      showToast("Supabase error: " + err.message, "danger", 4000);
+      return { success: false, error: err.message };
+    }
+  }
+
+  // 2. If Google Script URL is configured, use Google Apps Script
+  const scriptUrl = CONFIG.GOOGLE_SCRIPT_URL ? CONFIG.GOOGLE_SCRIPT_URL.trim() : "";
+  if (scriptUrl) {
+    try {
+      const response = await fetch(scriptUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: JSON.stringify(payload)
+      });
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error: ${response.status} ${response.statusText}`);
+      }
+      
+      return await response.json();
+    } catch (err) {
+      console.warn("Google Apps Script request failed. Using local storage fallback:", err);
+      showToast("Live API connection failed: " + err.message + ". Using local storage fallback.", "warning", 4000);
+      return MockBackend.handleRequest(action, payload);
+    }
+  }
+  
+  // 3. Fallback to Local In-Browser Mock Backend (Demo Mode)
+  return MockBackend.handleRequest(action, payload);
+}
+
+// ==========================================
+// MOCK BACKEND (IN-BROWSER DATABASE ENGINE)
+// ==========================================
+
+const MockBackend = {
+  getStorage(key, defaultVal = []) {
+    try {
+      const data = localStorage.getItem(key);
+      return data ? JSON.parse(data) : defaultVal;
+    } catch (e) {
+      return defaultVal;
+    }
+  },
+  
+  setStorage(key, val) {
+    localStorage.setItem(key, JSON.stringify(val));
+  },
+  
+  initDemoData() {
+    // 1. Initialize Exams
+    const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+    if (!exams || exams.length === 0) {
+      const demoExam = {
+        examId: "EXAM-2026-DEMO",
+        examName: "Bir Academy Scholarship Entrance Examination",
+        subject: "General Studies & Reasoning",
+        duration: 20,
+        totalMarks: 50,
+        marksPerQuestion: 2,
+        negativeMarking: 0.5,
+        status: "Active",
+        resultPublished: false,
+        showAnswerKey: true,
+        startTime: "",
+        endTime: "",
+        createdAt: new Date().toISOString(),
+        totalQuestions: 5,
+        totalSubmissions: 0
+      };
+      
+      const demoQuestions = [
+        {
+          questionId: "Q_1",
+          examId: "EXAM-2026-DEMO",
+          question: "Who was the first President of Independent India?",
+          optionA: "Dr. B. R. Ambedkar",
+          optionB: "Dr. Rajendra Prasad",
+          optionC: "Pandit Jawaharlal Nehru",
+          optionD: "Sardar Vallabhbhai Patel",
+          correctAnswer: "B"
+        },
+        {
+          questionId: "Q_2",
+          examId: "EXAM-2026-DEMO",
+          question: "What is the primary currency of Japan?",
+          optionA: "Yuan",
+          optionB: "Won",
+          optionC: "Yen",
+          optionD: "Ringgit",
+          correctAnswer: "C"
+        },
+        {
+          questionId: "Q_3",
+          examId: "EXAM-2026-DEMO",
+          question: "Which organ in the human body is primarily responsible for filtering blood?",
+          optionA: "Heart",
+          optionB: "Lungs",
+          optionC: "Liver",
+          optionD: "Kidneys",
+          correctAnswer: "D"
+        },
+        {
+          questionId: "Q_4",
+          examId: "EXAM-2026-DEMO",
+          question: "If a train travels 120 km in 2 hours, what is its average speed in km/h?",
+          optionA: "50 km/h",
+          optionB: "60 km/h",
+          optionC: "70 km/h",
+          optionD: "80 km/h",
+          correctAnswer: "B"
+        },
+        {
+          questionId: "Q_5",
+          examId: "EXAM-2026-DEMO",
+          question: "Which gas is most abundant in the Earth's atmosphere?",
+          optionA: "Oxygen",
+          optionB: "Carbon Dioxide",
+          optionC: "Nitrogen",
+          optionD: "Argon",
+          correctAnswer: "C"
+        }
+      ];
+      
+      this.setStorage(CONFIG.STORAGE_KEYS.EXAMS, [demoExam]);
+      this.setStorage(CONFIG.STORAGE_KEYS.QUESTIONS, demoQuestions);
+      this.setStorage(CONFIG.STORAGE_KEYS.RESPONSES, []);
+    }
+
+    // 2. Initialize Students
+    const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+    if (!students || students.length === 0) {
+      const demoStudents = [
+        {
+          userId: "STD101",
+          password: "bir123",
+          studentName: "Rahul Sharma",
+          rollNumber: "BIR-2026-01",
+          classBatch: "Batch A - UPSC Foundation",
+          emailPhone: "rahul@example.com",
+          status: "Active",
+          createdAt: new Date().toISOString()
+        },
+        {
+          userId: "STD102",
+          password: "bir123",
+          studentName: "Priya Patel",
+          rollNumber: "BIR-2026-02",
+          classBatch: "Batch A - UPSC Foundation",
+          emailPhone: "priya@example.com",
+          status: "Active",
+          createdAt: new Date().toISOString()
+        },
+        {
+          userId: "STD103",
+          password: "bir123",
+          studentName: "Amit Kumar",
+          rollNumber: "BIR-2026-03",
+          classBatch: "Batch B - State PSC",
+          emailPhone: "amit@example.com",
+          status: "Active",
+          createdAt: new Date().toISOString()
+        }
+      ];
+      this.setStorage(CONFIG.STORAGE_KEYS.STUDENTS, demoStudents);
+    }
+  },
+
+  _getAdminPassword() {
+    return localStorage.getItem("bir_mock_admin_pwd") || "admin@biracademy";
+  },
+  
+  _setAdminPassword(newPwd) {
+    localStorage.setItem("bir_mock_admin_pwd", newPwd);
+  },
+
+  changeAdminPassword(params) {
+    const oldPassword = String(params.oldPassword || "").trim();
+    const newPassword = String(params.newPassword || "").trim();
+    if (!oldPassword || !newPassword) {
+      return { success: false, error: "Current password and new password are both required." };
+    }
+    if (oldPassword !== this._getAdminPassword()) {
+      return { success: false, error: "Current administrator password does not match." };
+    }
+    if (newPassword.length < 6) {
+      return { success: false, error: "New password must be at least 6 characters long." };
+    }
+    this._setAdminPassword(newPassword);
+    const token = "mock_teacher_token_" + Date.now();
+    sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, token);
+    return { success: true, token, adminToken: token, message: "Administrator password updated successfully." };
+  },
+
+  handleRequest(action, params) {
+    this.initDemoData();
+
+    // Guard administrative actions in MockBackend
+    const adminActions = [
+      "createExam", "saveQuestions", "updateExamStatus", "publishResults",
+      "deleteExam", "getExamSubmissions", "getStudents", "createStudent",
+      "importStudents", "updateStudent", "deleteStudent"
+    ];
+    if (adminActions.includes(action)) {
+      const token = params.adminToken || sessionStorage.getItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH);
+      if (!token) {
+        return { success: false, error: "Unauthorized Access: Administrator session token required." };
+      }
+    }
+    
+    switch (action) {
+      case "ping":
+        return { success: true, message: "Local Mock Backend active.", isMock: true };
+        
+      case "teacherLogin":
+        if (params.password === this._getAdminPassword()) {
+          const token = "mock_teacher_token_" + Date.now();
+          sessionStorage.setItem(CONFIG.STORAGE_KEYS.TEACHER_AUTH, token);
+          return { success: true, token, adminToken: token, message: "Teacher login successful" };
+        } else {
+          return { success: false, error: "Invalid administrator credentials. Please check your password." };
+        }
+
+      case "changeAdminPassword":
+        return this.changeAdminPassword(params);
+
+      // ------------------------------------------
+      // STUDENT ACCOUNT MANAGEMENT (TEACHER)
+      // ------------------------------------------
+      case "getStudents": {
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        return { success: true, students };
+      }
+
+      case "createStudent": {
+        const { userId, password, studentName, rollNumber, classBatch, emailPhone, status } = params;
+        if (!userId || !password || !studentName) {
+          return { success: false, error: "User ID, Password, and Student Name are required." };
+        }
+
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        if (students.find(s => s.userId.toLowerCase() === userId.trim().toLowerCase())) {
+          return { success: false, error: `A student with User ID '${userId}' already exists.` };
+        }
+
+        const newStudent = {
+          userId: userId.trim(),
+          password: password.trim(),
+          studentName: studentName.trim(),
+          rollNumber: (rollNumber || userId).trim(),
+          classBatch: (classBatch || "General").trim(),
+          emailPhone: (emailPhone || "").trim(),
+          status: status || "Active",
+          createdAt: new Date().toISOString()
+        };
+
+        students.unshift(newStudent);
+        this.setStorage(CONFIG.STORAGE_KEYS.STUDENTS, students);
+        return { success: true, userId: newStudent.userId, message: `Student '${studentName}' created successfully!` };
+      }
+
+      case "importStudents": {
+        const { students: incoming } = params;
+        if (!incoming || !incoming.length) return { success: false, error: "No students provided for import." };
+
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        const existingMap = new Set(students.map(s => s.userId.toLowerCase()));
+        let imported = 0;
+        let skipped = 0;
+
+        incoming.forEach(s => {
+          const uId = String(s.userId || "").trim();
+          const sName = String(s.studentName || "").trim();
+          if (!uId || !sName || existingMap.has(uId.toLowerCase())) {
+            skipped++;
+            return;
+          }
+
+          existingMap.add(uId.toLowerCase());
+          students.push({
+            userId: uId,
+            password: String(s.password || "bir123").trim(),
+            studentName: sName,
+            rollNumber: String(s.rollNumber || uId).trim(),
+            classBatch: String(s.classBatch || "General").trim(),
+            emailPhone: String(s.emailPhone || "").trim(),
+            status: s.status || "Active",
+            createdAt: new Date().toISOString()
+          });
+          imported++;
+        });
+
+        this.setStorage(CONFIG.STORAGE_KEYS.STUDENTS, students);
+        return { success: true, imported, skipped, message: `Imported ${imported} students successfully (${skipped} skipped).` };
+      }
+
+      case "updateStudent": {
+        const { userId } = params;
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        const target = students.find(s => s.userId.toLowerCase() === String(userId).trim().toLowerCase());
+        if (!target) return { success: false, error: "Student not found." };
+
+        if (params.password) target.password = params.password;
+        if (params.studentName) target.studentName = params.studentName;
+        if (params.rollNumber) target.rollNumber = params.rollNumber;
+        if (params.classBatch) target.classBatch = params.classBatch;
+        if (params.emailPhone) target.emailPhone = params.emailPhone;
+        if (params.status) target.status = params.status;
+
+        this.setStorage(CONFIG.STORAGE_KEYS.STUDENTS, students);
+        return { success: true, message: "Student account updated successfully!" };
+      }
+
+      case "deleteStudent": {
+        const { userId } = params;
+        let students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        students = students.filter(s => s.userId.toLowerCase() !== String(userId).trim().toLowerCase());
+        this.setStorage(CONFIG.STORAGE_KEYS.STUDENTS, students);
+        return { success: true, message: "Student account deleted." };
+      }
+
+      // ------------------------------------------
+      // STUDENT AUTHENTICATION & PORTAL
+      // ------------------------------------------
+      case "registerNewStudentWithEmailOtp":
+      case "registerNewStudentWithOtp":
+      case "registerOrLoginWithPhone": {
+        const email = String(params.email || "").trim().toLowerCase();
+        const phone = String(params.phone || "").replace(/[^0-9]/g, "");
+        const rawPassword = String(params.password || "").trim();
+
+        if (email && !email.includes("@")) return { success: false, error: "Please enter a valid email address." };
+        if (!email && phone.length !== 10) return { success: false, error: "Please provide a valid email or 10-digit mobile number." };
+        if (!rawPassword || rawPassword.length < 5) {
+          return { success: false, error: "Please choose a password with at least 5 characters." };
+        }
+
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        let existing = students.find(s => {
+          const sContact = String(s.emailPhone || s.email || s.phone || "").trim().toLowerCase();
+          const sPhone = sContact.replace(/[^0-9]/g, "");
+          return (email && sContact.includes(email)) || (phone && (sPhone.includes(phone) || (sPhone.length >= 10 && phone.includes(sPhone.slice(-10)))));
+        });
+
+        if (existing) {
+          return {
+            success: false,
+            error: `An account already exists for ${email || phone}! User ID: '${existing.userId}'. Please log in with your credentials.`
+          };
+        }
+
+        const newName = (params.studentName || "").trim() || "Student Candidate";
+        const newBatch = (params.classBatch || "").trim() || "General Batch";
+        const randomId = Math.floor(1000 + Math.random() * 9000).toString();
+        const newRoll = (params.rollNumber || "").trim() || ("BIR-" + (phone ? phone.slice(-4) : randomId));
+        const newUserId = "STD" + (phone ? phone.slice(-4) : randomId);
+
+        const newStudent = {
+          userId: newUserId,
+          password: rawPassword,
+          studentName: newName,
+          rollNumber: newRoll,
+          classBatch: newBatch,
+          emailPhone: email || phone,
+          status: "Active",
+          createdAt: new Date().toISOString()
+        };
+
+        students.unshift(newStudent);
+        this.setStorage(CONFIG.STORAGE_KEYS.STUDENTS, students);
+
+        const safeStudent = { ...newStudent };
+        delete safeStudent.password;
+        const token = "mock_stu_token_" + Date.now();
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.STUDENT_AUTH, token);
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.CURRENT_STUDENT, JSON.stringify(safeStudent));
+
+        return { 
+          success: true, 
+          student: safeStudent, 
+          token, 
+          message: `Registration successful! Your User ID is ${safeStudent.userId}. You can now log in anytime using this User ID, your email, and your password.` 
+        };
+      }
+
+      case "studentLogin": {
+        const { userId, password } = params;
+        if (!userId || !password) return { success: false, error: "Please enter both User ID / Email / Mobile and Password." };
+
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        const cleanInput = String(userId).trim().toLowerCase();
+        const cleanDigits = cleanInput.replace(/[^0-9]/g, "");
+
+        const student = students.find(s => {
+          const sUid = String(s.userId || "").toLowerCase();
+          const sContact = String(s.emailPhone || s.email || s.phone || "").toLowerCase();
+          const sPhone = sContact.replace(/[^0-9]/g, "");
+          return sUid === cleanInput || sContact === cleanInput || sContact.includes(cleanInput) || (cleanDigits.length >= 10 && sPhone.includes(cleanDigits.slice(-10)));
+        });
+
+        if (!student) return { success: false, error: `Student account '${userId}' not found. If new candidate, please Register first.` };
+        if (student.password !== String(password).trim()) return { success: false, error: "Incorrect password. Please verify your credentials." };
+        if (student.status !== "Active") return { success: false, error: "Your student account is deactivated. Please contact your instructor." };
+
+        const token = "mock_student_token_" + Date.now();
+        const safeStudent = { ...student };
+        delete safeStudent.password;
+
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.STUDENT_AUTH, token);
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.CURRENT_STUDENT, JSON.stringify(safeStudent));
+
+        return {
+          success: true,
+          token,
+          student: safeStudent,
+          message: `Login successful! Welcome, ${student.studentName}`
+        };
+      }
+
+      case "requestPasswordChangeOtp": {
+        const { userId, currentPassword } = params;
+        if (!userId || !currentPassword) {
+          return { success: false, error: "Please enter your current password." };
+        }
+
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        const student = students.find(s => s.userId.toLowerCase() === String(userId).trim().toLowerCase());
+
+        if (!student) return { success: false, error: "Student account not found." };
+        if (student.password !== String(currentPassword).trim()) {
+          return { success: false, error: "Incorrect current password. Please enter the password you currently use to log in." };
+        }
+
+        const otp = String(Math.floor(100000 + Math.random() * 900000));
+        sessionStorage.setItem("MOCK_OTP_" + userId.toLowerCase(), JSON.stringify({
+          otp,
+          timestamp: Date.now(),
+          expiresAt: Date.now() + 10 * 60 * 1000
+        }));
+
+        let masked = "registered profile contact";
+        if (student.emailPhone) {
+          if (student.emailPhone.includes("@")) {
+            const [p1, p2] = student.emailPhone.split("@");
+            masked = p1.substring(0, 2) + "***@" + p2;
+          } else {
+            masked = student.emailPhone.substring(0, 3) + "****" + student.emailPhone.slice(-2);
+          }
+        }
+
+        return {
+          success: true,
+          otp,
+          maskedContact: masked,
+          message: "Verification OTP generated successfully."
+        };
+      }
+
+      case "verifyOtpAndChangePassword": {
+        const { userId, currentPassword, newPassword, otp } = params;
+        if (!userId || !currentPassword || !newPassword || !otp) {
+          return { success: false, error: "Current Password, New Password, and 6-digit OTP are required." };
+        }
+
+        if (String(newPassword).trim().length < 5) {
+          return { success: false, error: "New password must be at least 5 characters long." };
+        }
+
+        if (String(newPassword).trim() === String(currentPassword).trim()) {
+          return { success: false, error: "New password cannot be the same as your current password." };
+        }
+
+        const storedOtpRaw = sessionStorage.getItem("MOCK_OTP_" + userId.toLowerCase());
+        if (!storedOtpRaw) {
+          return { success: false, error: "No active OTP request found. Please click 'Request OTP' first." };
+        }
+
+        const storedOtpData = JSON.parse(storedOtpRaw);
+        if (Date.now() > storedOtpData.expiresAt) {
+          return { success: false, error: "OTP has expired. Please request a new OTP." };
+        }
+
+        if (String(storedOtpData.otp).trim() !== String(otp).trim()) {
+          return { success: false, error: "Invalid OTP code. Please enter the correct 6-digit code." };
+        }
+
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        const student = students.find(s => s.userId.toLowerCase() === String(userId).trim().toLowerCase());
+        if (!student) return { success: false, error: "Student account not found." };
+        if (student.password !== String(currentPassword).trim()) {
+          return { success: false, error: "Current password does not match." };
+        }
+
+        student.password = String(newPassword).trim();
+        this.setStorage(CONFIG.STORAGE_KEYS.STUDENTS, students);
+        sessionStorage.removeItem("MOCK_OTP_" + userId.toLowerCase());
+
+        return {
+          success: true,
+          message: "Your password has been changed successfully! Please use your new password next time you log in."
+        };
+      }
+
+      case "getStudentDashboard": {
+        const { userId } = params;
+        if (!userId) return { success: false, error: "Missing userId" };
+
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const questions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS);
+        const responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
+
+        exams.forEach(ex => {
+          ex.totalQuestions = questions.filter(q => q.examId === ex.examId).length;
+        });
+
+        const mySubmissions = responses
+          .filter(r => (r.userId && r.userId.toLowerCase() === userId.toLowerCase()) || 
+                       (r.rollNumber && r.rollNumber.toLowerCase() === userId.toLowerCase()))
+          .map(r => {
+            const ex = exams.find(e => e.examId === r.examId) || {};
+            return {
+              submissionId: r.submissionId,
+              examId: r.examId,
+              examName: ex.examName || "Examination",
+              subject: ex.subject || "General",
+              submissionDate: r.submissionDate,
+              correctAnswers: r.correctAnswers,
+              incorrectAnswers: r.incorrectAnswers,
+              unanswered: r.unanswered,
+              totalQuestions: (r.correctAnswers + r.incorrectAnswers + r.unanswered),
+              marksObtained: r.marksObtained,
+              totalMarks: ex.totalMarks || 100,
+              percentage: r.percentage,
+              resultPublished: !!ex.resultPublished,
+              showAnswerKey: !!ex.showAnswerKey
+            };
+          });
+
+        return {
+          success: true,
+          exams: exams.filter(e => e.status === "Active"),
+          submissions: mySubmissions
+        };
+      }
+
+      // ------------------------------------------
+      // EXAMS & QUESTIONS MANAGEMENT
+      // ------------------------------------------
+      case "getExams": {
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const questions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS);
+        const responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
+        
+        exams.forEach(ex => {
+          ex.totalQuestions = questions.filter(q => q.examId === ex.examId).length;
+          ex.totalSubmissions = responses.filter(r => r.examId === ex.examId).length;
+        });
+        
+        return { success: true, exams, isMock: true };
+      }
+      
+      case "createExam": {
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const newExam = {
+          examId: params.examId || "EXAM-" + Math.random().toString(36).substr(2, 6).toUpperCase(),
+          examName: params.examName || "Untitled Examination",
+          subject: params.subject || "General",
+          duration: Number(params.duration) || 30,
+          totalMarks: Number(params.totalMarks) || 100,
+          marksPerQuestion: Number(params.marksPerQuestion) || 1,
+          negativeMarking: Number(params.negativeMarking) || 0,
+          status: params.status || "Active",
+          resultPublished: params.resultPublished === true || params.resultPublished === "Yes",
+          showAnswerKey: params.showAnswerKey === true || params.showAnswerKey === "Yes",
+          startTime: params.startTime || "",
+          endTime: params.endTime || "",
+          createdAt: new Date().toISOString()
+        };
+        exams.unshift(newExam);
+        this.setStorage(CONFIG.STORAGE_KEYS.EXAMS, exams);
+        return { success: true, examId: newExam.examId, message: "Exam created successfully!" };
+      }
+      
+      case "saveQuestions": {
+        const { examId, questions } = params;
+        if (!examId || !questions || !questions.length) {
+          return { success: false, error: "No questions provided." };
+        }
+        
+        let allQuestions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS);
+        allQuestions = allQuestions.filter(q => q.examId !== examId);
+        
+        const prepared = questions.map((q, idx) => ({
+          questionId: q.questionId || `Q_${idx + 1}_${Math.random().toString(36).substr(2, 4)}`,
+          examId: examId,
+          question: q.question,
+          optionA: q.optionA,
+          optionB: q.optionB,
+          optionC: q.optionC,
+          optionD: q.optionD,
+          correctAnswer: String(q.correctAnswer).trim().toUpperCase()
+        }));
+        
+        allQuestions.push(...prepared);
+        this.setStorage(CONFIG.STORAGE_KEYS.QUESTIONS, allQuestions);
+        
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const targetExam = exams.find(e => e.examId === examId);
+        if (targetExam) {
+          targetExam.totalMarks = prepared.length * (targetExam.marksPerQuestion || 1);
+          this.setStorage(CONFIG.STORAGE_KEYS.EXAMS, exams);
+        }
+        
+        return { success: true, count: prepared.length, message: `Saved ${prepared.length} questions successfully!` };
+      }
+      
+      case "updateExamStatus": {
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const target = exams.find(e => e.examId === params.examId);
+        if (!target) return { success: false, error: "Exam not found" };
+        target.status = params.status;
+        this.setStorage(CONFIG.STORAGE_KEYS.EXAMS, exams);
+        return { success: true, message: `Exam status changed to ${params.status}` };
+      }
+      
+      case "publishResults": {
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const target = exams.find(e => e.examId === params.examId);
+        if (!target) return { success: false, error: "Exam not found" };
+        
+        target.resultPublished = (params.publish === true || params.publish === "true" || params.publish === "Yes");
+        if (typeof params.showAnswerKey !== "undefined") {
+          target.showAnswerKey = (params.showAnswerKey === true || params.showAnswerKey === "true" || params.showAnswerKey === "Yes");
+        }
+        
+        this.setStorage(CONFIG.STORAGE_KEYS.EXAMS, exams);
+        return { 
+          success: true, 
+          published: target.resultPublished,
+          message: target.resultPublished ? "Results published successfully!" : "Results unpublished (draft mode)." 
+        };
+      }
+      
+      case "deleteExam": {
+        let exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        let questions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS);
+        let responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
+        
+        exams = exams.filter(e => e.examId !== params.examId);
+        questions = questions.filter(q => q.examId !== params.examId);
+        responses = responses.filter(r => r.examId !== params.examId);
+        
+        this.setStorage(CONFIG.STORAGE_KEYS.EXAMS, exams);
+        this.setStorage(CONFIG.STORAGE_KEYS.QUESTIONS, questions);
+        this.setStorage(CONFIG.STORAGE_KEYS.RESPONSES, responses);
+        
+        return { success: true, message: "Exam and related records deleted." };
+      }
+      
+      case "getExamForStudent": {
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const target = exams.find(e => e.examId === params.examId);
+        if (!target) return { success: false, error: "Examination not found." };
+        if (target.status !== "Active") return { success: false, error: "This examination is currently inactive or closed." };
+        
+        const allQuestions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS);
+        const examQuestions = allQuestions.filter(q => q.examId === params.examId);
+        
+        if (examQuestions.length === 0) {
+          return { success: false, error: "No questions uploaded for this exam yet." };
+        }
+        
+        // STRICT SECURITY: Remove correct answer before sending to student
+        const sanitized = examQuestions.map(q => ({
+          questionId: q.questionId,
+          question: q.question,
+          optionA: q.optionA,
+          optionB: q.optionB,
+          optionC: q.optionC,
+          optionD: q.optionD
+        }));
+        
+        return {
+          success: true,
+          exam: target,
+          totalQuestions: sanitized.length,
+          questions: sanitized
+        };
+      }
+      
+      case "submitExam": {
+        const { examId, userId, studentName, rollNumber, institution, answers = {} } = params;
+        if (!examId || !studentName) {
+          return { success: false, error: "Missing required student details or Exam ID." };
+        }
+        
+        const responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
+        
+        // Prevent duplicate submissions
+        if (userId || rollNumber) {
+          const duplicate = responses.find(r => 
+            r.examId === examId && (
+              (userId && r.userId && r.userId.toLowerCase() === userId.trim().toLowerCase()) ||
+              (rollNumber && r.rollNumber && r.rollNumber.toLowerCase() === rollNumber.trim().toLowerCase())
+            )
+          );
+          if (duplicate) {
+            return { success: false, error: "You have already submitted this examination! Duplicate attempts are not allowed." };
+          }
+        }
+        
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const exam = exams.find(e => e.examId === examId) || {};
+        const marksPerQ = Number(exam.marksPerQuestion) || 1;
+        const negMark = Number(exam.negativeMarking) || 0;
+        
+        const questions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS).filter(q => q.examId === examId);
+        
+        let correctCount = 0;
+        let incorrectCount = 0;
+        let unansweredCount = 0;
+        
+        questions.forEach(q => {
+          const studentChoice = answers[q.questionId];
+          if (!studentChoice || String(studentChoice).trim() === "") {
+            unansweredCount++;
+          } else if (String(studentChoice).trim().toUpperCase() === String(q.correctAnswer).trim().toUpperCase()) {
+            correctCount++;
+          } else {
+            incorrectCount++;
+          }
+        });
+        
+        const rawMarks = (correctCount * marksPerQ) - (incorrectCount * negMark);
+        const maxMarks = questions.length * marksPerQ;
+        const marksObtained = Math.max(0, Math.round(rawMarks * 100) / 100);
+        const percentage = Math.round((marksObtained / maxMarks) * 10000) / 100;
+        
+        const submissionId = "BIR-" + new Date().getFullYear() + "-" + Math.random().toString(36).substr(2, 6).toUpperCase();
+        const submissionDate = new Date().toLocaleString();
+        
+        const record = {
+          submissionId,
+          examId,
+          userId: userId || "",
+          studentName,
+          rollNumber: rollNumber || "",
+          institution: institution || "",
+          submissionDate,
+          studentAnswers: answers,
+          correctAnswers: correctCount,
+          incorrectAnswers: incorrectCount,
+          unanswered: unansweredCount,
+          marksObtained,
+          percentage,
+          status: "Submitted"
+        };
+        
+        responses.push(record);
+        this.setStorage(CONFIG.STORAGE_KEYS.RESPONSES, responses);
+        
+        return {
+          success: true,
+          submissionId,
+          studentName,
+          examName: exam.examName || "Examination",
+          submissionDate,
+          message: "Your examination has been submitted successfully. Results will be available after publication by the teacher."
+        };
+      }
+      
+      case "getExamSubmissions": {
+        const responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
+        const examSubmissions = responses.filter(r => r.examId === params.examId);
+        return { success: true, submissions: examSubmissions };
+      }
+      
+      case "checkStudentResult": {
+        const { examId, query } = params;
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const exam = exams.find(e => e.examId === examId);
+        
+        if (!exam) return { success: false, error: "Examination not found." };
+        
+        if (!exam.resultPublished) {
+          return {
+            success: false,
+            published: false,
+            message: `Results for '${exam.examName}' have not been published yet. Please check back later after the teacher publishes the results.`
+          };
+        }
+        
+        const responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
+        const record = responses.find(r => 
+          r.examId === examId && 
+          (r.submissionId.toLowerCase() === query.toLowerCase() || 
+           (r.userId && r.userId.toLowerCase() === query.toLowerCase()) ||
+           (r.rollNumber && r.rollNumber.toLowerCase() === query.toLowerCase()))
+        );
+        
+        if (!record) {
+          return { 
+            success: false, 
+            error: `No submission found for '${query}' in this examination. Please verify your User ID or Reference Code.` 
+          };
+        }
+        
+        const result = {
+          success: true,
+          published: true,
+          submissionId: record.submissionId,
+          examId: record.examId,
+          userId: record.userId,
+          examName: exam.examName,
+          subject: exam.subject,
+          studentName: record.studentName,
+          rollNumber: record.rollNumber,
+          institution: record.institution,
+          submissionDate: record.submissionDate,
+          correctAnswers: record.correctAnswers,
+          incorrectAnswers: record.incorrectAnswers,
+          unanswered: record.unanswered,
+          totalQuestions: record.correctAnswers + record.incorrectAnswers + record.unanswered,
+          marksObtained: record.marksObtained,
+          totalMarks: exam.totalMarks,
+          percentage: record.percentage,
+          status: "Evaluated",
+          showAnswerKey: exam.showAnswerKey
+        };
+        
+        if (exam.showAnswerKey) {
+          const questions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS).filter(q => q.examId === examId);
+          result.questionsDetail = questions.map(q => {
+            const studentChoice = record.studentAnswers[q.questionId] || "Not Attempted";
+            return {
+              questionId: q.questionId,
+              question: q.question,
+              optionA: q.optionA,
+              optionB: q.optionB,
+              optionC: q.optionC,
+              optionD: q.optionD,
+              studentAnswer: studentChoice,
+              correctAnswer: q.correctAnswer,
+              isCorrect: studentChoice === q.correctAnswer
+            };
+          });
+        }
+        
+        return result;
+      }
+      
+      default:
+        return { success: false, error: "Unknown action in mock backend: " + action };
+    }
+  }
+};
+
+// ==========================================
+// EXCEL & CSV QUESTION PARSER
+// ==========================================
+
+const QuestionParser = {
+  async parseFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          if (typeof XLSX === "undefined") {
+            throw new Error("SheetJS (XLSX) library is loading. Please try again.");
+          }
+          
+          const workbook = XLSX.read(data, { type: "array" });
+          const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+          
+          if (!rows || rows.length < 2) {
+            resolve({ success: false, error: "The uploaded file is empty or missing question rows." });
+            return;
+          }
+          
+          const parsedResult = this.validateAndNormalizeRows(rows);
+          resolve(parsedResult);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      
+      reader.onerror = (err) => reject(err);
+      reader.readAsArrayBuffer(file);
+    });
+  },
+
+  validateAndNormalizeRows(rows) {
+    const rawHeaders = rows[0].map(h => String(h || "").trim().toLowerCase());
+    
+    let qIdx = rawHeaders.findIndex(h => h.includes("question"));
+    let aIdx = rawHeaders.findIndex(h => h === "option a" || h === "optiona" || h === "a" || h === "opt a");
+    let bIdx = rawHeaders.findIndex(h => h === "option b" || h === "optionb" || h === "b" || h === "opt b");
+    let cIdx = rawHeaders.findIndex(h => h === "option c" || h === "optionc" || h === "c" || h === "opt c");
+    let dIdx = rawHeaders.findIndex(h => h === "option d" || h === "optiond" || h === "d" || h === "opt d");
+    let ansIdx = rawHeaders.findIndex(h => h.includes("answer") || h.includes("correct") || h === "key");
+    
+    if (qIdx === -1 && rows[0].length >= 6) {
+      qIdx = 0; aIdx = 1; bIdx = 2; cIdx = 3; dIdx = 4; ansIdx = 5;
+    }
+    
+    if (qIdx === -1 || aIdx === -1 || bIdx === -1 || cIdx === -1 || dIdx === -1 || ansIdx === -1) {
+      return {
+        success: false,
+        error: "Invalid format. Columns must include: Question, Option A, Option B, Option C, Option D, and Correct Answer."
+      };
+    }
+    
+    const validQuestions = [];
+    const errors = [];
+    
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || row.length === 0 || !row[qIdx]) continue;
+      
+      const questionText = String(row[qIdx] || "").trim();
+      const optA = String(row[aIdx] || "").trim();
+      const optB = String(row[bIdx] || "").trim();
+      const optC = String(row[cIdx] || "").trim();
+      const optD = String(row[dIdx] || "").trim();
+      let rawAns = String(row[ansIdx] || "").trim().toUpperCase();
+      
+      if (rawAns === "1") rawAns = "A";
+      if (rawAns === "2") rawAns = "B";
+      if (rawAns === "3") rawAns = "C";
+      if (rawAns === "4") rawAns = "D";
+      
+      const rowErrors = [];
+      if (!questionText) rowErrors.push("Question is empty");
+      if (!optA) rowErrors.push("Option A is missing");
+      if (!optB) rowErrors.push("Option B is missing");
+      if (!optC) rowErrors.push("Option C is missing");
+      if (!optD) rowErrors.push("Option D is missing");
+      if (!["A", "B", "C", "D"].includes(rawAns)) {
+        rowErrors.push(`Invalid answer '${rawAns}' (must be A, B, C, or D)`);
+      }
+      
+      if (rowErrors.length > 0) {
+        errors.push({ rowNumber: i + 1, errors: rowErrors, question: questionText });
+      } else {
+        validQuestions.push({
+          questionId: `Q_${i}`,
+          question: questionText,
+          optionA: optA,
+          optionB: optB,
+          optionC: optC,
+          optionD: optD,
+          correctAnswer: rawAns
+        });
+      }
+    }
+    
+    return {
+      success: validQuestions.length > 0,
+      totalRows: rows.length - 1,
+      validQuestions,
+      errors
+    };
+  }
+};
+
+// ==========================================
+// EXCEL & CSV STUDENT ACCOUNTS PARSER
+// ==========================================
+
+const StudentParser = {
+  async parseFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          if (typeof XLSX === "undefined") {
+            throw new Error("SheetJS library is loading. Please try again.");
+          }
+          
+          const workbook = XLSX.read(data, { type: "array" });
+          const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+          
+          if (!rows || rows.length < 2) {
+            resolve({ success: false, error: "The uploaded file is empty or does not contain student rows." });
+            return;
+          }
+          
+          const parsed = this.validateAndNormalizeRows(rows);
+          resolve(parsed);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      
+      reader.onerror = (err) => reject(err);
+      reader.readAsArrayBuffer(file);
+    });
+  },
+
+  validateAndNormalizeRows(rows) {
+    const rawHeaders = rows[0].map(h => String(h || "").trim().toLowerCase());
+    
+    let uIdx = rawHeaders.findIndex(h => h.includes("user") || h.includes("userid") || h.includes("id") || h.includes("username"));
+    let pIdx = rawHeaders.findIndex(h => h.includes("pass") || h.includes("password"));
+    let nIdx = rawHeaders.findIndex(h => h.includes("name") || h.includes("student"));
+    let rIdx = rawHeaders.findIndex(h => h.includes("roll") || h.includes("reg"));
+    let cIdx = rawHeaders.findIndex(h => h.includes("class") || h.includes("batch"));
+    let eIdx = rawHeaders.findIndex(h => h.includes("email") || h.includes("phone") || h.includes("contact"));
+    
+    // Fallback indices
+    if (uIdx === -1 && rows[0].length >= 3) {
+      uIdx = 0; pIdx = 1; nIdx = 2; rIdx = 3; cIdx = 4;
+    }
+    
+    if (uIdx === -1 || nIdx === -1) {
+      return {
+        success: false,
+        error: "Columns must include at least: 'User ID' and 'Student Name'."
+      };
+    }
+    
+    const validStudents = [];
+    const errors = [];
+    
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || row.length === 0 || !row[uIdx]) continue;
+      
+      const userId = String(row[uIdx] || "").trim();
+      const password = pIdx !== -1 && row[pIdx] ? String(row[pIdx]).trim() : "bir123";
+      const studentName = String(row[nIdx] || "").trim();
+      const rollNumber = rIdx !== -1 && row[rIdx] ? String(row[rIdx]).trim() : userId;
+      const classBatch = cIdx !== -1 && row[cIdx] ? String(row[cIdx]).trim() : "General";
+      const emailPhone = eIdx !== -1 && row[eIdx] ? String(row[eIdx]).trim() : "";
+      
+      const rowErrors = [];
+      if (!userId) rowErrors.push("User ID is missing");
+      if (!studentName) rowErrors.push("Student Name is missing");
+      
+      if (rowErrors.length > 0) {
+        errors.push({ rowNumber: i + 1, errors: rowErrors });
+      } else {
+        validStudents.push({
+          userId,
+          password: password || "bir123",
+          studentName,
+          rollNumber,
+          classBatch,
+          emailPhone,
+          status: "Active"
+        });
+      }
+    }
+    
+    return {
+      success: validStudents.length > 0,
+      totalRows: rows.length - 1,
+      validStudents,
+      errors
+    };
+  }
+};
+
+// ==========================================
+// TEMPLATES & EXPORT UTILITIES
+// ==========================================
+
+function downloadSampleTemplate(format = "xlsx") {
+  const sampleData = [
+    ["Question", "Option A", "Option B", "Option C", "Option D", "Correct Answer"],
+    [
+      "Who was the first President of Independent India?",
+      "Dr. B. R. Ambedkar",
+      "Dr. Rajendra Prasad",
+      "Pandit Jawaharlal Nehru",
+      "Sardar Vallabhbhai Patel",
+      "B"
+    ],
+    [
+      "What is the chemical formula for water?",
+      "CO2",
+      "NaCl",
+      "H2O",
+      "O2",
+      "C"
+    ],
+    [
+      "Which planet is known as the Red Planet?",
+      "Venus",
+      "Mars",
+      "Jupiter",
+      "Saturn",
+      "B"
+    ]
+  ];
+
+  if (format === "csv") {
+    let csvContent = "data:text/csv;charset=utf-8," + 
+      sampleData.map(e => e.map(cell => `"${cell.replace(/"/g, '""')}"`).join(",")).join("\n");
+    const link = document.createElement("a");
+    link.setAttribute("href", encodeURI(csvContent));
+    link.setAttribute("download", "bir_academy_sample_questions.csv");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } else {
+    if (typeof XLSX === "undefined") {
+      showToast("SheetJS library loading... please wait a moment.", "warning");
+      return;
+    }
+    const ws = XLSX.utils.aoa_to_sheet(sampleData);
+    ws["!cols"] = [{ wch: 45 }, { wch: 25 }, { wch: 25 }, { wch: 25 }, { wch: 25 }, { wch: 15 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Questions");
+    XLSX.writeFile(wb, "bir_academy_sample_questions.xlsx");
+  }
+  
+  showToast(`Sample question template (${format.toUpperCase()}) downloaded!`, "success");
+}
+
+function downloadSampleStudentTemplate(format = "xlsx") {
+  const sampleData = [
+    ["User ID", "Password", "Student Name", "Roll Number", "Class / Batch", "Email / Phone"],
+    ["STD101", "bir123", "Rahul Sharma", "BIR-2026-01", "Batch A - UPSC Foundation", "rahul@example.com"],
+    ["STD102", "bir123", "Priya Patel", "BIR-2026-02", "Batch A - UPSC Foundation", "priya@example.com"],
+    ["STD103", "bir123", "Amit Kumar", "BIR-2026-03", "Batch B - State PSC", "amit@example.com"]
+  ];
+
+  if (format === "csv") {
+    let csvContent = "data:text/csv;charset=utf-8," + 
+      sampleData.map(e => e.map(cell => `"${cell.replace(/"/g, '""')}"`).join(",")).join("\n");
+    const link = document.createElement("a");
+    link.setAttribute("href", encodeURI(csvContent));
+    link.setAttribute("download", "bir_academy_sample_students.csv");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } else {
+    if (typeof XLSX === "undefined") {
+      showToast("SheetJS library loading... please wait a moment.", "warning");
+      return;
+    }
+    const ws = XLSX.utils.aoa_to_sheet(sampleData);
+    ws["!cols"] = [{ wch: 15 }, { wch: 15 }, { wch: 25 }, { wch: 18 }, { wch: 30 }, { wch: 25 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Students");
+    XLSX.writeFile(wb, "bir_academy_sample_students.xlsx");
+  }
+  
+  showToast(`Sample student import template (${format.toUpperCase()}) downloaded!`, "success");
+}
+
+function exportStudentsList(students, format = "xlsx") {
+  if (!students || students.length === 0) {
+    showToast("No student accounts to export.", "warning");
+    return;
+  }
+
+  const headers = ["User ID", "Password", "Student Name", "Roll Number", "Class / Batch", "Email / Phone", "Status", "Created At"];
+  const rows = students.map(s => [
+    s.userId, s.password, s.studentName, s.rollNumber || "N/A", s.classBatch || "General", s.emailPhone || "N/A", s.status || "Active", s.createdAt || ""
+  ]);
+
+  const fullData = [headers, ...rows];
+
+  if (format === "csv") {
+    let csvContent = "data:text/csv;charset=utf-8," + 
+      fullData.map(e => e.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const link = document.createElement("a");
+    link.setAttribute("href", encodeURI(csvContent));
+    link.setAttribute("download", "bir_academy_student_credentials.csv");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } else {
+    if (typeof XLSX === "undefined") {
+      showToast("SheetJS library loading... please wait.", "warning");
+      return;
+    }
+    const ws = XLSX.utils.aoa_to_sheet(fullData);
+    ws["!cols"] = [{ wch: 15 }, { wch: 15 }, { wch: 25 }, { wch: 18 }, { wch: 25 }, { wch: 22 }, { wch: 12 }, { wch: 22 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Students");
+    XLSX.writeFile(wb, "bir_academy_student_credentials.xlsx");
+  }
+
+  showToast(`Student credentials exported as ${format.toUpperCase()}!`, "success");
+}
+
+function exportSubmissions(submissions, examName, format = "xlsx") {
+  if (!submissions || submissions.length === 0) {
+    showToast("No student submissions to export.", "warning");
+    return;
+  }
+  
+  const headers = [
+    "Submission ID", "Student Name", "Roll Number", "User ID", "Institution", 
+    "Submission Date", "Total Questions", "Correct Answers", 
+    "Incorrect Answers", "Unanswered", "Marks Obtained", "Percentage (%)", "Status"
+  ];
+  
+  const dataRows = submissions.map(s => [
+    s.submissionId,
+    s.studentName,
+    s.rollNumber || "N/A",
+    s.userId || "N/A",
+    s.institution || "N/A",
+    s.submissionDate,
+    (s.correctAnswers + s.incorrectAnswers + s.unanswered),
+    s.correctAnswers,
+    s.incorrectAnswers,
+    s.unanswered,
+    s.marksObtained,
+    s.percentage + "%",
+    s.status
+  ]);
+  
+  const fullData = [headers, ...dataRows];
+  const safeName = (examName || "Examination_Results").replace(/[^a-zA-Z0-9_-]/g, "_");
+  
+  if (format === "csv") {
+    let csvContent = "data:text/csv;charset=utf-8," + 
+      fullData.map(e => e.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const link = document.createElement("a");
+    link.setAttribute("href", encodeURI(csvContent));
+    link.setAttribute("download", `${safeName}_results.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } else {
+    if (typeof XLSX === "undefined") {
+      showToast("SheetJS library is loading, please try again in a moment.", "warning");
+      return;
+    }
+    const ws = XLSX.utils.aoa_to_sheet(fullData);
+    ws["!cols"] = [
+      { wch: 18 }, { wch: 22 }, { wch: 15 }, { wch: 15 }, { wch: 20 },
+      { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 14 },
+      { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Results");
+    XLSX.writeFile(wb, `${safeName}_results.xlsx`);
+  }
+  
+  showToast(`Results exported as ${format.toUpperCase()} successfully!`, "success");
+}

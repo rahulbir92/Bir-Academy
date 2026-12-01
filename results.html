@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Examination Results | Bir Academy</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- NAVIGATION BAR -->
+  <header class="navbar no-print">
+    <div class="container nav-container">
+      <a href="index.html" class="brand">
+        <div class="brand-logo">B</div>
+        <div class="brand-text">
+          <h1>Bir Academy</h1>
+          <span>Result Verification Portal</span>
+        </div>
+      </a>
+      <nav>
+        <ul class="nav-links">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="student.html">Student Portal</a></li>
+          <li><a href="results.html" class="active">Check Results</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container container-narrow" style="padding-top: 3.5rem; padding-bottom: 4rem;">
+
+    <!-- SEARCH CARD (HIDDEN WHEN PRINTING) -->
+    <div class="card no-print" id="searchResultCard" style="border-top: 5px solid var(--primary-navy); box-shadow: var(--shadow-lg);">
+      <div style="text-align: center; margin-bottom: 1.5rem;">
+        <div class="brand-logo" style="margin: 0 auto 0.75rem; width: 48px; height: 48px; font-size: 1.4rem;">B</div>
+        <h2 style="color: var(--primary-navy); font-size: 1.4rem; font-weight: 800;">Check Your Examination Result</h2>
+        <p style="color: var(--text-muted); font-size: 0.9rem;">Enter your examination details and your User ID, Roll Number, or Reference ID.</p>
+      </div>
+
+      <form onsubmit="handleCheckResult(event)">
+        <div class="form-group">
+          <label class="form-label" for="resultExamSelect">Select Examination <span class="required">*</span></label>
+          <select id="resultExamSelect" class="form-select" required>
+            <option value="">-- Choose Examination --</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="resultQueryInput">User ID, Roll Number, or Reference ID <span class="required">*</span></label>
+          <input type="text" id="resultQueryInput" class="form-control" placeholder="e.g. STD101, BIR-2026-01, or BIR-2026-XXXX" required>
+          <div class="form-help">Enter the User ID provided by your teacher, your Roll Number, or your Submission Reference Code.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnCheckResult">
+          View Result Scorecard &rarr;
+        </button>
+      </form>
+    </div>
+
+    <!-- PENDING / UNPUBLISHED NOTICE -->
+    <div class="card" id="unpublishedNoticeCard" style="display: none; border-left: 5px solid var(--accent-yellow); text-align: center; padding: 2.5rem 1.5rem;">
+      <div style="font-size: 3rem; margin-bottom: 0.75rem;">⏳</div>
+      <h3 style="color: var(--primary-navy); font-size: 1.3rem; margin-bottom: 0.5rem;">Results Not Published Yet</h3>
+      <p id="unpublishedMsgText" style="color: var(--text-muted); font-size: 1rem; max-width: 500px; margin: 0 auto 1.5rem;">
+        Your examination has been submitted successfully. Results will be available after publication by the teacher.
+      </p>
+      <button class="btn btn-outline" onclick="resetSearch()">Check Another Examination</button>
+    </div>
+
+    <!-- OFFICIAL SCORECARD / MARKSHEET -->
+    <div class="result-card" id="scorecardCard" style="display: none;">
+      
+      <!-- Institutional Header -->
+      <div class="result-institute-header">
+        <div class="brand-logo" style="margin: 0 auto 0.75rem; width: 56px; height: 56px; font-size: 1.6rem;">B</div>
+        <h2>Bir Academy for Competitive Examination</h2>
+        <p>Official Candidate Statement of Marks & Evaluation</p>
+      </div>
+
+      <!-- Candidate & Exam Info Table -->
+      <table class="student-meta-table">
+        <tr>
+          <td class="label">Candidate Name</td>
+          <td class="value" id="cardStudentName">--</td>
+          <td class="label">Roll Number</td>
+          <td class="value" id="cardRollNumber">--</td>
+        </tr>
+        <tr>
+          <td class="label">Examination Name</td>
+          <td class="value" id="cardExamName">--</td>
+          <td class="label">Subject</td>
+          <td class="value" id="cardSubject">--</td>
+        </tr>
+        <tr>
+          <td class="label">Reference ID</td>
+          <td class="value"><code id="cardSubmissionId" style="font-weight:bold;">--</code></td>
+          <td class="label">Submission Date</td>
+          <td class="value" id="cardSubmissionDate">--</td>
+        </tr>
+      </table>
+
+      <!-- Highlight Score Cards -->
+      <div class="score-highlight-grid">
+        <div class="score-box marks">
+          <div class="score-box-title">Marks Obtained</div>
+          <div class="score-box-val"><span id="cardMarks">0</span> <span style="font-size:1.1rem; font-weight:500; color:var(--text-muted);">/ <span id="cardTotalMarks">0</span></span></div>
+        </div>
+
+        <div class="score-box percentage">
+          <div class="score-box-title">Percentage</div>
+          <div class="score-box-val" id="cardPercentage">0%</div>
+        </div>
+
+        <div class="score-box correct">
+          <div class="score-box-title">Correct Answers</div>
+          <div class="score-box-val" id="cardCorrect">0</div>
+        </div>
+
+        <div class="score-box incorrect">
+          <div class="score-box-title">Incorrect Answers</div>
+          <div class="score-box-val" id="cardIncorrect">0</div>
+        </div>
+
+        <div class="score-box">
+          <div class="score-box-title">Unanswered</div>
+          <div class="score-box-val" id="cardUnanswered">0</div>
+        </div>
+      </div>
+
+      <!-- Question-by-Question Solution Breakdown (if teacher enabled showAnswerKey) -->
+      <div id="solutionBreakdownSection" style="display: none; margin-top: 2rem; border-top: 2px solid var(--border-color); padding-top: 1.5rem;">
+        <h3 style="color: var(--primary-navy); font-size: 1.15rem; margin-bottom: 0.5rem; font-weight:700;">Question Solutions & Verification</h3>
+        <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1.25rem;">Detailed breakdown of questions with your submitted response and correct answers.</p>
+
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Question</th>
+                <th>Your Choice</th>
+                <th>Correct Answer</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody id="solutionTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Scorecard Actions (No Print) -->
+      <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:2.5rem; border-top:1px solid var(--border-color); padding-top:1.5rem;">
+        <button class="btn btn-outline" onclick="resetSearch()">← Check Another Result</button>
+        <button class="btn btn-primary" onclick="window.print()">🖨️ Print / Save as PDF</button>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- FOOTER (HIDDEN ON PRINT) -->
+  <footer class="footer no-print">
+    <div class="container">
+      <div class="footer-copy">
+        &copy; 2026 Bir Academy for Competitive Examination. Official Evaluation Record.
+      </div>
+    </div>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js?v=2.2"></script>
+  <script src="script.js?v=2.2"></script>
+  <script>
+    let availableExams = [];
+
+    async function initResultsPage() {
+      try {
+        const res = await apiCall("getExams");
+        if (res.success && res.exams) {
+          availableExams = res.exams;
+          const select = document.getElementById("resultExamSelect");
+          select.innerHTML = '<option value="">-- Choose Examination --</option>' + 
+            availableExams.map(e => `<option value="${e.examId}">${e.examName} (${e.examId})</option>`).join("");
+        }
+      } catch (e) {
+        console.error("Failed to load exams list:", e);
+      }
+
+      // Pre-fill from URL params if available
+      const urlExamId = getUrlParam("examId");
+      const urlQuery = getUrlParam("query") || getUrlParam("roll");
+
+      if (urlExamId) {
+        const select = document.getElementById("resultExamSelect");
+        select.value = urlExamId;
+      }
+      if (urlQuery) {
+        document.getElementById("resultQueryInput").value = urlQuery;
+      }
+
+      // Auto trigger if both are present in URL
+      if (urlExamId && urlQuery) {
+        performCheck(urlExamId, urlQuery);
+      }
+    }
+
+    async function handleCheckResult(e) {
+      e.preventDefault();
+      const examId = document.getElementById("resultExamSelect").value;
+      const query = document.getElementById("resultQueryInput").value.trim();
+
+      if (!examId || !query) {
+        showToast("Please select an examination and enter your Roll Number or Reference Code.", "warning");
+        return;
+      }
+
+      await performCheck(examId, query);
+    }
+
+    async function performCheck(examId, query) {
+      const btn = document.getElementById("btnCheckResult");
+      btn.disabled = true;
+      btn.innerText = "Verifying Records...";
+
+      // Hide cards initially
+      document.getElementById("unpublishedNoticeCard").style.display = "none";
+      document.getElementById("scorecardCard").style.display = "none";
+
+      try {
+        const res = await apiCall("checkStudentResult", { examId, query });
+
+        if (!res.success) {
+          if (res.published === false) {
+            // Not published yet!
+            document.getElementById("unpublishedNoticeCard").style.display = "block";
+            document.getElementById("unpublishedMsgText").innerText = res.message;
+            document.getElementById("searchResultCard").style.display = "none";
+          } else {
+            showToast(res.error || "No matching submission found.", "danger", 5000);
+          }
+          return;
+        }
+
+        // Render Scorecard
+        renderScorecard(res);
+
+      } catch (err) {
+        showToast("Error checking result: " + err.message, "danger");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "View Result Scorecard →";
+      }
+    }
+
+    function renderScorecard(data) {
+      document.getElementById("searchResultCard").style.display = "none";
+      document.getElementById("unpublishedNoticeCard").style.display = "none";
+      document.getElementById("scorecardCard").style.display = "block";
+
+      // Meta Table
+      document.getElementById("cardStudentName").innerText = data.studentName;
+      document.getElementById("cardRollNumber").innerText = data.rollNumber || "N/A";
+      document.getElementById("cardExamName").innerText = data.examName;
+      document.getElementById("cardSubject").innerText = data.subject;
+      document.getElementById("cardSubmissionId").innerText = data.submissionId;
+      document.getElementById("cardSubmissionDate").innerText = data.submissionDate;
+
+      // Score Metrics
+      document.getElementById("cardMarks").innerText = data.marksObtained;
+      document.getElementById("cardTotalMarks").innerText = data.totalMarks;
+      document.getElementById("cardPercentage").innerText = `${data.percentage}%`;
+      document.getElementById("cardCorrect").innerText = data.correctAnswers;
+      document.getElementById("cardIncorrect").innerText = data.incorrectAnswers;
+      document.getElementById("cardUnanswered").innerText = data.unanswered;
+
+      // Answer key breakdown if enabled
+      const solutionSection = document.getElementById("solutionBreakdownSection");
+      const solutionTbody = document.getElementById("solutionTableBody");
+
+      if (data.showAnswerKey && data.questionsDetail && data.questionsDetail.length > 0) {
+        solutionSection.style.display = "block";
+        solutionTbody.innerHTML = data.questionsDetail.map((q, idx) => {
+          let badgeClass = "badge-danger";
+          let badgeText = "Incorrect";
+          if (q.studentAnswer === "Not Attempted") {
+            badgeClass = "badge-warning";
+            badgeText = "Skipped";
+          } else if (q.isCorrect) {
+            badgeClass = "badge-success";
+            badgeText = "Correct";
+          }
+
+          return `
+            <tr>
+              <td><strong>${idx + 1}</strong></td>
+              <td>${escapeHtml(q.question)}</td>
+              <td><strong>Option ${escapeHtml(q.studentAnswer)}</strong></td>
+              <td><span class="badge badge-success">Option ${escapeHtml(q.correctAnswer)}</span></td>
+              <td><span class="badge ${badgeClass}">${badgeText}</span></td>
+            </tr>
+          `;
+        }).join("");
+      } else {
+        solutionSection.style.display = "none";
+      }
+
+      showToast("Result scorecard loaded successfully!", "success");
+    }
+
+    function resetSearch() {
+      document.getElementById("scorecardCard").style.display = "none";
+      document.getElementById("unpublishedNoticeCard").style.display = "none";
+      document.getElementById("searchResultCard").style.display = "block";
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      initResultsPage();
+
+      window.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey && e.shiftKey && (e.key === "A" || e.key === "a")) || (e.altKey && (e.key === "a" || e.key === "A"))) {
+          e.preventDefault();
+          window.location.href = "teacher.html?access=faculty";
+        }
+      });
+    });
+  </script>
+</body>
+</html>
