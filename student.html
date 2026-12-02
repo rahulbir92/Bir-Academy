@@ -410,12 +410,12 @@
             <span class="pulse-dot"></span>
             <span>🛡️ Anti-Cheating Active</span>
           </div>
-          <button class="btn btn-outline btn-sm" onclick="toggleFullscreen()" style="color:#ffffff; border-color: rgba(255,255,255,0.5); font-size: 0.8rem; padding: 4px 10px;">
+          <button class="btn btn-outline btn-sm" onclick="toggleFullscreen()" style="color: var(--primary-navy); border-color: var(--border-color); font-size: 0.8rem; padding: 4px 10px;">
             ⛶ Fullscreen
           </button>
-          <div class="exam-timer-box" id="timerBox">
-            <span class="timer-label">Time Remaining</span>
-            <span class="timer-digits" id="timerDigits">00:00</span>
+          <div class="exam-timer-box" id="timerBox" title="Countdown timer in minutes — test submits automatically at 00:00">
+            <span class="timer-label" id="timerLabel">⏱️ Time Left</span>
+            <span class="timer-digits" id="timerDigits">00:00 min</span>
           </div>
         </div>
       </div>
@@ -474,11 +474,11 @@
         ✓
       </div>
 
-      <h1 style="color: var(--primary-navy); font-size: 1.7rem; font-weight: 800; margin-bottom: 0.5rem;">
+      <h1 id="confirmSuccessHeading" style="color: var(--primary-navy); font-size: 1.7rem; font-weight: 800; margin-bottom: 0.5rem;">
         Examination Submitted Successfully!
       </h1>
 
-      <p style="color: var(--text-muted); font-size: 1.05rem; max-width: 550px; margin: 0 auto 2rem;">
+      <p id="confirmSuccessSubtitle" style="color: var(--text-muted); font-size: 1.05rem; max-width: 550px; margin: 0 auto 2rem;">
         Your answers have been recorded securely. Results will be available on your dashboard once published by the teacher.
       </p>
 
@@ -585,6 +585,9 @@
     let markedForReview = new Set();
     let timerInterval = null;
     let secondsRemaining = 0;
+    let examEndTime = 0;
+    let fiveMinWarned = false;
+    let oneMinWarned = false;
     let hasSubmitted = false;
 
     // Anti-Cheating & Exam Lockdown State
@@ -1399,13 +1402,50 @@
     }
 
     function returnToStudentDashboard() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
       document.getElementById("preExamSection").style.display = "none";
+      document.getElementById("examInterfaceSection").style.display = "none";
       document.getElementById("submissionSuccessSection").style.display = "none";
       document.getElementById("studentDashboardSection").style.display = "block";
       loadStudentDashboardData();
     }
 
     // BEGIN EXAM
+    function saveActiveExamSession() {
+      if (!activeExamData || !currentStudent || hasSubmitted) return;
+      try {
+        sessionStorage.setItem(CONFIG.STORAGE_KEYS.ACTIVE_EXAM_SESSION, JSON.stringify({
+          examId: activeExamData.examId,
+          userId: currentStudent.userId,
+          examEndTime,
+          studentAnswers,
+          markedForReview: Array.from(markedForReview),
+          currentIndex
+        }));
+      } catch (e) {}
+    }
+
+    function getSavedExamSession(examId, userId) {
+      try {
+        const raw = sessionStorage.getItem(CONFIG.STORAGE_KEYS.ACTIVE_EXAM_SESSION);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.examId === examId && parsed.userId === userId && parsed.examEndTime) {
+          return parsed;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function clearActiveExamSession() {
+      try {
+        sessionStorage.removeItem(CONFIG.STORAGE_KEYS.ACTIVE_EXAM_SESSION);
+      } catch (e) {}
+    }
+
     function beginExam() {
       document.getElementById("preExamSection").style.display = "none";
       document.getElementById("examInterfaceSection").style.display = "block";
@@ -1413,19 +1453,37 @@
       document.getElementById("topExamName").innerText = activeExamData.examName;
       document.getElementById("topStudentDetails").innerText = `Candidate: ${currentStudent.studentName} | ID: ${currentStudent.userId}`;
 
-      // Reset exam session
-      studentAnswers = {};
-      markedForReview.clear();
+      // Reset exam session and submit button state
       hasSubmitted = false;
+      fiveMinWarned = false;
+      oneMinWarned = false;
+      const submitBtn = document.getElementById("btnFinalSubmit");
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerText = "Yes, Submit Final Exam";
+      }
 
-      secondsRemaining = (activeExamData.duration || 30) * 60;
-      startTimer();
+      const saved = getSavedExamSession(activeExamData.examId, currentStudent.userId);
+      let startIndex = 0;
+      if (saved) {
+        studentAnswers = saved.studentAnswers || {};
+        markedForReview = new Set(saved.markedForReview || []);
+        examEndTime = Number(saved.examEndTime);
+        startIndex = Math.min(Math.max(0, Number(saved.currentIndex) || 0), Math.max(0, examQuestions.length - 1));
+      } else {
+        studentAnswers = {};
+        markedForReview.clear();
+        const durationMins = Math.max(1, Number(activeExamData.duration) || 30);
+        examEndTime = Date.now() + durationMins * 60 * 1000;
+        saveActiveExamSession();
+      }
 
       buildQuestionPalette();
-      renderQuestion(0);
+      renderQuestion(startIndex);
 
       window.addEventListener("beforeunload", preventUnload);
       activateExamLockdown();
+      startTimer();
     }
 
     function preventUnload(e) {
@@ -1466,6 +1524,7 @@
       
       // Prevent developer shortcuts
       document.addEventListener("keydown", handleKeydownBlocker);
+      window.addEventListener("focus", syncExamTimer);
     }
 
     function deactivateExamLockdown() {
@@ -1478,12 +1537,15 @@
       document.removeEventListener("cut", handleClipboard);
       document.removeEventListener("paste", handleClipboard);
       document.removeEventListener("keydown", handleKeydownBlocker);
+      window.removeEventListener("focus", syncExamTimer);
     }
 
     function handleVisibilityChange() {
       if (!examLockdownActive || hasSubmitted) return;
       if (document.hidden) {
         triggerSecurityViolation("Switched browser tab or minimized window.");
+      } else {
+        syncExamTimer();
       }
     }
 
@@ -1552,7 +1614,7 @@
         hideModal("securityWarningModal");
         deactivateExamLockdown();
         alert("SECURITY LOCKOUT: You have exceeded the maximum allowed violations (3). Your examination is now being automatically submitted.");
-        submitExamFinal(true);
+        submitExamFinal(true, "security");
       } else {
         showModal("securityWarningModal");
       }
@@ -1584,37 +1646,55 @@
       }
     }
 
-    // TIMER
+    // TIMER (WALL-CLOCK ACCURATE, DISPLAYED IN MINUTES, AUTO-SUBMITS AT 00:00)
     function startTimer() {
-      updateTimerDisplay();
-      timerInterval = setInterval(() => {
-        secondsRemaining--;
-        updateTimerDisplay();
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      syncExamTimer();
+      timerInterval = setInterval(syncExamTimer, 500);
+    }
 
-        if (secondsRemaining <= 0) {
-          clearInterval(timerInterval);
-          showToast("Time expired! Submitting examination automatically...", "danger", 5000);
-          submitExamFinal(true);
-        }
-      }, 1000);
+    function syncExamTimer() {
+      if (!examEndTime || hasSubmitted) return;
+      secondsRemaining = Math.max(0, Math.ceil((examEndTime - Date.now()) / 1000));
+      updateTimerDisplay();
+
+      if (secondsRemaining <= 300 && secondsRemaining > 60 && !fiveMinWarned) {
+        fiveMinWarned = true;
+        showToast("⏰ 5 minutes remaining! Please review your answers.", "warning", 4500);
+      } else if (secondsRemaining <= 60 && secondsRemaining > 0 && !oneMinWarned) {
+        oneMinWarned = true;
+        showToast("🚨 Less than 1 minute remaining! Exam will auto-submit when time ends.", "danger", 4500);
+      }
+
+      if (secondsRemaining <= 0) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        showToast("Time expired! Submitting your examination automatically...", "danger", 5000);
+        submitExamFinal(true, "timer");
+      }
     }
 
     function updateTimerDisplay() {
       const mins = Math.floor(secondsRemaining / 60);
       const secs = secondsRemaining % 60;
-      const displayStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      const displayStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} min`;
       
       const timerDigits = document.getElementById("timerDigits");
       const timerBox = document.getElementById("timerBox");
       
       if (timerDigits) timerDigits.innerText = displayStr;
 
-      if (secondsRemaining <= 60) {
-        timerBox.className = "exam-timer-box critical";
-      } else if (secondsRemaining <= 300) {
-        timerBox.className = "exam-timer-box warning";
-      } else {
-        timerBox.className = "exam-timer-box";
+      if (timerBox) {
+        if (secondsRemaining <= 60) {
+          timerBox.className = "exam-timer-box critical";
+        } else if (secondsRemaining <= 300) {
+          timerBox.className = "exam-timer-box warning";
+        } else {
+          timerBox.className = "exam-timer-box";
+        }
       }
     }
 
@@ -1662,10 +1742,12 @@
       }
 
       updatePaletteUI();
+      saveActiveExamSession();
     }
 
     function selectOption(questionId, optionKey) {
       studentAnswers[questionId] = optionKey;
+      saveActiveExamSession();
       renderQuestion(currentIndex);
     }
 
@@ -1673,6 +1755,7 @@
       const q = examQuestions[currentIndex];
       if (q && studentAnswers[q.questionId]) {
         delete studentAnswers[q.questionId];
+        saveActiveExamSession();
         renderQuestion(currentIndex);
         showToast("Answer cleared.", "info", 1500);
       }
@@ -1687,6 +1770,7 @@
       } else {
         markedForReview.add(q.questionId);
       }
+      saveActiveExamSession();
       renderQuestion(currentIndex);
     }
 
@@ -1754,13 +1838,18 @@
       showModal("submitConfirmModal");
     }
 
-    async function submitExamFinal(isAutoSubmit = false) {
+    async function submitExamFinal(isAutoSubmit = false, autoReason = "timer") {
+      if (hasSubmitted) return;
+      hasSubmitted = true;
+
       hideModal("submitConfirmModal");
       hideModal("securityWarningModal");
-      clearInterval(timerInterval);
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
       window.removeEventListener("beforeunload", preventUnload);
       deactivateExamLockdown();
-      hasSubmitted = true;
 
       const submitBtn = document.getElementById("btnFinalSubmit");
       if (submitBtn) {
@@ -1783,8 +1872,24 @@
         });
 
         if (res.success) {
+          clearActiveExamSession();
           document.getElementById("examInterfaceSection").style.display = "none";
           document.getElementById("submissionSuccessSection").style.display = "block";
+
+          const headingEl = document.getElementById("confirmSuccessHeading");
+          const subtitleEl = document.getElementById("confirmSuccessSubtitle");
+          if (headingEl && subtitleEl) {
+            if (isAutoSubmit && autoReason === "timer") {
+              headingEl.innerText = "Time Expired — Examination Auto-Submitted!";
+              subtitleEl.innerText = "Your countdown timer reached 00:00 and all your recorded answers were automatically submitted. Results will appear on your dashboard once published.";
+            } else if (isAutoSubmit && autoReason === "security") {
+              headingEl.innerText = "Security Lockout — Examination Auto-Submitted!";
+              subtitleEl.innerText = "Your examination was automatically submitted due to maximum proctoring violations.";
+            } else {
+              headingEl.innerText = "Examination Submitted Successfully!";
+              subtitleEl.innerText = "Your answers have been recorded securely. Results will be available on your dashboard once published by the teacher.";
+            }
+          }
 
           document.getElementById("confirmStudentName").innerText = currentStudent.studentName;
           document.getElementById("confirmUserId").innerText = currentStudent.userId;
@@ -1792,12 +1897,18 @@
           document.getElementById("confirmSubmissionId").innerText = res.submissionId;
           document.getElementById("confirmSubmissionDate").innerText = res.submissionDate || new Date().toLocaleString();
 
-          showToast("Examination submitted successfully!", "success", 5000);
+          showToast(isAutoSubmit && autoReason === "timer" ? "Time up! Exam auto-submitted successfully." : "Examination submitted successfully!", "success", 5000);
         } else {
+          clearActiveExamSession();
           alert("Submission error: " + (res.error || "Please contact the instructor."));
           returnToStudentDashboard();
         }
       } catch (err) {
+        hasSubmitted = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerText = "Yes, Submit Final Exam";
+        }
         alert("Network error during submission: " + err.message);
         returnToStudentDashboard();
       }
