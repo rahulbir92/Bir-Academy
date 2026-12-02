@@ -12,8 +12,8 @@ const CONFIG = {
   // SUPABASE CLOUD DATABASE CONFIGURATION (RECOMMENDED FOR 50+ STUDENTS)
   // Get these from: Supabase Dashboard -> Project Settings (⚙️) -> API
   // ============================================================
-  SUPABASE_URL: "",      // Paste your Project URL here: e.g. "https://abcdefghijklm.supabase.co"
-  SUPABASE_ANON_KEY: "", // Paste your 'anon' public key here: starts with "eyJhbGciOi..."
+  SUPABASE_URL: "https://xnlyjeofwqtvvsbfalgp.supabase.co",      // Paste your Project URL here: e.g. "https://abcdefghijklm.supabase.co"
+  SUPABASE_ANON_KEY: "sb_publishable_aBcUdc4vaf4uNHQdU02rXA_rp0WkJqk", // Paste your 'anon' public key here: starts with "eyJhbGciOi..."
 
   // ============================================================
   // EMAIL OTP CONFIGURATION (100% FREE - NO CREDIT CARD NEEDED)
