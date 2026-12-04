@@ -537,10 +537,19 @@ const SupabaseBackend = {
 
       case "getStudentDashboard": {
         const { userId } = params;
+        const uid = String(userId || "").trim();
         const { data: allExams } = await client.from("examinations").select("*");
         const { data: questions } = await client.from("questions").select("exam_id");
-        const { data: submissions } = await client.from("submissions").select("*").ilike("user_id", userId.trim());
-        const { data: studentRow } = await client.from("students").select("*").ilike("user_id", userId.trim()).maybeSingle();
+        const { data: allSubs } = await client.from("submissions").select("*");
+        const { data: studentRow } = await client.from("students").select("*").ilike("user_id", uid).maybeSingle();
+        const stuRoll = String(studentRow?.roll_number || "").trim();
+        const submissions = (allSubs || []).filter(s =>
+          (s.user_id && String(s.user_id).trim().toLowerCase() === uid.toLowerCase()) ||
+          (s.roll_number && (
+            String(s.roll_number).trim().toLowerCase() === uid.toLowerCase() ||
+            (stuRoll && String(s.roll_number).trim().toLowerCase() === stuRoll.toLowerCase())
+          ))
+        );
 
         const studentMembership = studentRow ? normalizePaidFree(studentRow.membership_type || studentRow.membershipType) : "Free";
 

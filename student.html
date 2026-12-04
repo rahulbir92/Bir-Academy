@@ -617,8 +617,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=2.7"></script>
-  <script src="script.js?v=2.7"></script>
+  <script src="config.js?v=2.8"></script>
+  <script src="script.js?v=2.8"></script>
   <script>
     // Ensure showToast is always available even before script.js completes
     if (typeof showToast === "undefined") {
@@ -1400,7 +1400,8 @@
       }
 
       container.innerHTML = filteredExams.map(exam => {
-        const alreadySubmitted = studentSubmissions.some(s => s.examId === exam.examId);
+        const matchedSub = studentSubmissions.find(s => s.examId === exam.examId);
+        const alreadySubmitted = !!matchedSub;
         const isPaidExam = normalizePaidFree(exam.accessType) === "Paid";
         const isLocked = isPaidExam && !isPaidStudent;
 
@@ -1441,6 +1442,19 @@
           `;
         }
 
+        const obtainedScoreBox = matchedSub ? `
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:1rem; padding:10px; border-radius:var(--radius-sm); background:#ecfdf5; border:1px solid #a7f3d0;">
+                <div>
+                  <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#065f46;">Obtained Marks</div>
+                  <div style="font-size:1.05rem; font-weight:800; color:var(--primary-navy);">${matchedSub.marksObtained ?? 0} / ${matchedSub.totalMarks ?? exam.totalMarks ?? 100}</div>
+                </div>
+                <div>
+                  <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#065f46;">Percentage</div>
+                  <div style="font-size:1.05rem; font-weight:800; color:var(--accent-green);">${matchedSub.percentage ?? 0}%</div>
+                </div>
+              </div>
+            ` : '';
+
         return `
           <div class="feature-card" style="border-top: 4px solid ${isPaidExam ? '#7c3aed' : 'var(--accent-green)'}; ${isLocked ? 'opacity:0.92;' : ''}">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; flex-wrap:wrap; margin-bottom:0.75rem;">
@@ -1453,12 +1467,14 @@
             <h3 style="margin-bottom:0.35rem;">${exam.examName}</h3>
             <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:1rem;">Subject: <strong>${exam.subject}</strong></p>
             
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; font-size:0.85rem; margin-bottom:1.5rem; background:var(--bg-muted); padding:10px; border-radius:var(--radius-sm);">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; font-size:0.85rem; margin-bottom:1rem; background:var(--bg-muted); padding:10px; border-radius:var(--radius-sm);">
               <div>⏱️ Duration: <strong>${exam.duration} mins</strong></div>
               <div>❓ Questions: <strong>${exam.totalQuestions || 'N/A'}</strong></div>
-              <div>🎯 Marks: <strong>${exam.totalMarks || (exam.totalQuestions * exam.marksPerQuestion)}</strong></div>
+              <div>🎯 Total Marks: <strong>${exam.totalMarks || (exam.totalQuestions * exam.marksPerQuestion)}</strong></div>
               <div>⚠️ Neg Mark: <strong>${exam.negativeMarking ? `-${exam.negativeMarking}` : 'None'}</strong></div>
             </div>
+
+            ${obtainedScoreBox}
 
             ${actionBtn}
           </div>
