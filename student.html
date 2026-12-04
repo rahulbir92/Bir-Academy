@@ -487,9 +487,29 @@
         Examination Submitted Successfully!
       </h1>
 
-      <p id="confirmSuccessSubtitle" style="color: var(--text-muted); font-size: 1.05rem; max-width: 550px; margin: 0 auto 2rem;">
-        Your answers have been recorded securely. Results will be available on your dashboard once published by the teacher.
+      <p id="confirmSuccessSubtitle" style="color: var(--text-muted); font-size: 1.05rem; max-width: 550px; margin: 0 auto 1.5rem;">
+        Your answers have been recorded securely and evaluated. Review your score summary below.
       </p>
+
+      <div id="confirmScoreSummaryGrid" style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-width: 480px; margin: 0 auto 1.25rem;">
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius-md); padding: 1rem;">
+          <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #1e40af; margin-bottom: 4px;">Marks Obtained</div>
+          <div style="font-size: 1.55rem; font-weight: 800; color: var(--primary-navy);">
+            <span id="confirmMarksObtained">0</span>
+            <span style="font-size: 1rem; font-weight: 600; color: var(--text-muted);">/ <span id="confirmTotalMarks">0</span></span>
+          </div>
+        </div>
+        <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: var(--radius-md); padding: 1rem;">
+          <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #065f46; margin-bottom: 4px;">Percentage</div>
+          <div id="confirmPercentage" style="font-size: 1.55rem; font-weight: 800; color: var(--accent-green);">0%</div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:center; gap: 10px; flex-wrap: wrap; max-width: 480px; margin: 0 auto 1.5rem; font-size: 0.85rem;">
+        <span class="badge badge-success">Correct: <strong id="confirmCorrectCount">0</strong></span>
+        <span class="badge badge-danger">Incorrect: <strong id="confirmIncorrectCount">0</strong></span>
+        <span class="badge badge-info">Unanswered: <strong id="confirmUnansweredCount">0</strong></span>
+      </div>
 
       <div style="background: var(--bg-muted); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 1.5rem; text-align: left; max-width: 480px; margin: 0 auto 2rem;">
         <div style="display:flex; justify-content:space-between; margin-bottom: 8px; font-size: 0.95rem;">
@@ -597,8 +617,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=2.6"></script>
-  <script src="script.js?v=2.6"></script>
+  <script src="config.js?v=2.7"></script>
+  <script src="script.js?v=2.7"></script>
   <script>
     // Ensure showToast is always available even before script.js completes
     if (typeof showToast === "undefined") {
@@ -1457,14 +1477,18 @@
         const isPub = s.resultPublished;
         const resultBadge = isPub 
           ? `<span class="badge badge-success">Published</span>` 
-          : `<span class="badge badge-warning">Under Review</span>`;
+          : `<span class="badge badge-info">Evaluated</span>`;
         
-        const marksDisplay = isPub ? `<strong>${s.marksObtained}</strong> / ${s.totalMarks}` : `<span style="color:var(--text-muted);">Hidden</span>`;
-        const percentDisplay = isPub ? `<strong>${s.percentage}%</strong>` : `<span style="color:var(--text-muted);">--</span>`;
+        const marksVal = (s.marksObtained !== null && typeof s.marksObtained !== "undefined") ? s.marksObtained : 0;
+        const totalMarksVal = (s.totalMarks !== null && typeof s.totalMarks !== "undefined") ? s.totalMarks : 100;
+        const percentVal = (s.percentage !== null && typeof s.percentage !== "undefined") ? s.percentage : 0;
+
+        const marksDisplay = `<strong>${marksVal}</strong> / ${totalMarksVal}`;
+        const percentDisplay = `<strong>${percentVal}%</strong>`;
 
         const viewBtn = isPub
           ? `<a href="results.html?examId=${encodeURIComponent(s.examId)}&query=${encodeURIComponent(currentStudent.userId)}" class="btn btn-outline-primary btn-sm">Scorecard</a>`
-          : `<button class="btn btn-outline btn-sm" disabled>Pending</button>`;
+          : `<button class="btn btn-outline btn-sm" disabled title="Official detailed scorecard unlocks once published by teacher">Draft</button>`;
 
         return `
           <tr>
@@ -1999,15 +2023,23 @@
           if (headingEl && subtitleEl) {
             if (isAutoSubmit && autoReason === "timer") {
               headingEl.innerText = "Time Expired — Examination Auto-Submitted!";
-              subtitleEl.innerText = "Your countdown timer reached 00:00 and all your recorded answers were automatically submitted. Results will appear on your dashboard once published.";
+              subtitleEl.innerText = "Your countdown timer reached 00:00 and all your recorded answers were automatically submitted and evaluated below.";
             } else if (isAutoSubmit && autoReason === "security") {
               headingEl.innerText = "Security Lockout — Examination Auto-Submitted!";
               subtitleEl.innerText = "Your examination was automatically submitted due to maximum proctoring violations.";
             } else {
               headingEl.innerText = "Examination Submitted Successfully!";
-              subtitleEl.innerText = "Your answers have been recorded securely. Results will be available on your dashboard once published by the teacher.";
+              subtitleEl.innerText = "Your answers have been recorded securely and evaluated. Review your score summary below.";
             }
           }
+
+          const fallbackTotal = Math.round(examQuestions.length * (Number(activeExamData.marksPerQuestion) || 1) * 100) / 100;
+          document.getElementById("confirmMarksObtained").innerText = (res.marksObtained ?? 0);
+          document.getElementById("confirmTotalMarks").innerText = (res.totalMarks ?? fallbackTotal ?? 0);
+          document.getElementById("confirmPercentage").innerText = `${res.percentage ?? 0}%`;
+          document.getElementById("confirmCorrectCount").innerText = (res.correctAnswers ?? 0);
+          document.getElementById("confirmIncorrectCount").innerText = (res.incorrectAnswers ?? 0);
+          document.getElementById("confirmUnansweredCount").innerText = (res.unanswered ?? 0);
 
           document.getElementById("confirmStudentName").innerText = currentStudent.studentName;
           document.getElementById("confirmUserId").innerText = currentStudent.userId;

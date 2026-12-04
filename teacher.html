@@ -797,8 +797,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=2.6"></script>
-  <script src="script.js?v=2.6"></script>
+  <script src="config.js?v=2.7"></script>
+  <script src="script.js?v=2.7"></script>
   <script>
     // State
     let currentExamsList = [];
@@ -1648,23 +1648,28 @@
         return;
       }
 
-      tbody.innerHTML = submissions.map(s => `
+      tbody.innerHTML = submissions.map(s => {
+        const totalQ = (s.correctAnswers || 0) + (s.incorrectAnswers || 0) + (s.unanswered || 0);
+        const marksPerQ = Number(activeExamForSubmissions?.marksPerQuestion) || 1;
+        const maxMarks = s.totalMarks || (totalQ > 0 ? Math.round(totalQ * marksPerQ * 100) / 100 : (activeExamForSubmissions?.totalMarks || 100));
+        return `
         <tr>
           <td><code style="font-weight:bold;">${s.submissionId}</code></td>
           <td><strong>${s.studentName}</strong></td>
           <td>${s.userId || s.rollNumber || 'N/A'}</td>
           <td><span style="font-size:0.85rem; color:var(--text-muted);">${s.submissionDate}</span></td>
-          <td>${s.correctAnswers + s.incorrectAnswers + s.unanswered}</td>
+          <td>${totalQ}</td>
           <td><span class="badge badge-success">${s.correctAnswers}</span></td>
           <td><span class="badge badge-danger">${s.incorrectAnswers}</span></td>
           <td><span class="badge badge-info">${s.unanswered}</span></td>
-          <td><strong>${s.marksObtained}</strong></td>
-          <td><strong>${s.percentage}%</strong></td>
+          <td><strong>${s.marksObtained ?? 0}</strong> / ${maxMarks}</td>
+          <td><strong>${s.percentage ?? 0}%</strong></td>
           <td>
             <button class="btn btn-outline-primary btn-sm" onclick="viewStudentAnswerSheet('${s.submissionId}')">🔍 View Sheet</button>
           </td>
         </tr>
-      `).join("");
+      `;
+      }).join("");
     }
 
     async function togglePublishResults(publishState) {
@@ -1721,9 +1726,11 @@
       const sub = currentSubmissionsList.find(s => s.submissionId === submissionId);
       if (!sub) return;
 
+      const totalQ = (sub.correctAnswers || 0) + (sub.incorrectAnswers || 0) + (sub.unanswered || 0);
+      const maxMarks = sub.totalMarks || (totalQ > 0 ? Math.round(totalQ * (Number(activeExamForSubmissions?.marksPerQuestion) || 1) * 100) / 100 : (activeExamForSubmissions?.totalMarks || 100));
       document.getElementById("modalStudentName").innerText = `${sub.studentName}'s Answer Sheet`;
       document.getElementById("modalStudentMeta").innerText = 
-        `ID: ${sub.userId || sub.rollNumber || 'N/A'} | Marks: ${sub.marksObtained} (${sub.percentage}%) | Submitted: ${sub.submissionDate}`;
+        `ID: ${sub.userId || sub.rollNumber || 'N/A'} | Marks: ${sub.marksObtained ?? 0} / ${maxMarks} (${sub.percentage ?? 0}%) | Submitted: ${sub.submissionDate}`;
 
       const breakdown = document.getElementById("modalResponseBreakdown");
       const answers = sub.studentAnswers || {};

@@ -569,19 +569,26 @@ const SupabaseBackend = {
         const mySubmissions = (submissions || []).map(s => {
           const matchedExam = (allExams || []).find(e => e.exam_id === s.exam_id) || {};
           const isPub = !!matchedExam.result_published;
+          const totalQ = (s.correct_answers || 0) + (s.incorrect_answers || 0) + (s.unanswered || 0);
+          const marksPerQ = Number(matchedExam.marks_per_question) || 1;
+          const totalMarks = totalQ > 0 ? Math.round(totalQ * marksPerQ * 100) / 100 : (Number(matchedExam.total_marks) || 100);
+          const marksObtained = s.marks_obtained !== null && typeof s.marks_obtained !== "undefined" ? Number(s.marks_obtained) : 0;
+          const percentage = s.percentage !== null && typeof s.percentage !== "undefined"
+            ? Number(s.percentage)
+            : (totalMarks > 0 ? Math.round((marksObtained / totalMarks) * 10000) / 100 : 0);
           return {
             submissionId: s.submission_id,
             examId: s.exam_id,
             examName: matchedExam.exam_name || "Examination",
             subject: matchedExam.subject || "General",
             submissionDate: s.submission_date ? new Date(s.submission_date).toLocaleString() : "",
-            correctAnswers: isPub ? s.correct_answers : null,
-            incorrectAnswers: isPub ? s.incorrect_answers : null,
-            unanswered: isPub ? s.unanswered : null,
-            totalQuestions: (s.correct_answers || 0) + (s.incorrect_answers || 0) + (s.unanswered || 0),
-            marksObtained: isPub ? s.marks_obtained : null,
-            totalMarks: matchedExam.total_marks || 100,
-            percentage: isPub ? s.percentage : null,
+            correctAnswers: s.correct_answers || 0,
+            incorrectAnswers: s.incorrect_answers || 0,
+            unanswered: s.unanswered || 0,
+            totalQuestions: totalQ,
+            marksObtained,
+            totalMarks,
+            percentage,
             resultPublished: isPub,
             showAnswerKey: !!matchedExam.show_answer_key
           };
@@ -722,7 +729,15 @@ const SupabaseBackend = {
           studentName,
           examName: exam?.exam_name || "Examination",
           submissionDate: new Date(submissionDate).toLocaleString(),
-          message: "Your examination has been submitted successfully. Results will be available after publication by the teacher."
+          correctAnswers: correctCount,
+          incorrectAnswers: incorrectCount,
+          unanswered: unansweredCount,
+          totalQuestions: questions.length,
+          marksObtained,
+          totalMarks: Math.round(maxMarks * 100) / 100,
+          percentage,
+          resultPublished: !!exam?.result_published,
+          message: "Your examination has been submitted successfully."
         };
       }
 
@@ -731,22 +746,30 @@ const SupabaseBackend = {
         const { data, error } = await client.from("submissions").select("*").eq("exam_id", examId).order("submission_date", { ascending: false });
         if (error) throw error;
 
-        const submissions = (data || []).map(s => ({
-          submissionId: s.submission_id,
-          examId: s.exam_id,
-          userId: s.user_id,
-          studentName: s.student_name,
-          rollNumber: s.roll_number,
-          institution: s.institution,
-          submissionDate: s.submission_date ? new Date(s.submission_date).toLocaleString() : "",
-          studentAnswers: s.student_answers || {},
-          correctAnswers: s.correct_answers || 0,
-          incorrectAnswers: s.incorrect_answers || 0,
-          unanswered: s.unanswered || 0,
-          marksObtained: s.marks_obtained || 0,
-          percentage: s.percentage || 0,
-          status: s.status || "Submitted"
-        }));
+        const { data: exMeta } = await client.from("examinations").select("total_marks, marks_per_question").eq("exam_id", examId).maybeSingle();
+        const marksPerQ = Number(exMeta?.marks_per_question) || 1;
+
+        const submissions = (data || []).map(s => {
+          const totalQ = (s.correct_answers || 0) + (s.incorrect_answers || 0) + (s.unanswered || 0);
+          const totalMarks = totalQ > 0 ? Math.round(totalQ * marksPerQ * 100) / 100 : (Number(exMeta?.total_marks) || 100);
+          return {
+            submissionId: s.submission_id,
+            examId: s.exam_id,
+            userId: s.user_id,
+            studentName: s.student_name,
+            rollNumber: s.roll_number,
+            institution: s.institution,
+            submissionDate: s.submission_date ? new Date(s.submission_date).toLocaleString() : "",
+            studentAnswers: s.student_answers || {},
+            correctAnswers: s.correct_answers || 0,
+            incorrectAnswers: s.incorrect_answers || 0,
+            unanswered: s.unanswered || 0,
+            marksObtained: s.marks_obtained || 0,
+            totalMarks,
+            percentage: s.percentage || 0,
+            status: s.status || "Submitted"
+          };
+        });
 
         return { success: true, submissions };
       }
@@ -799,7 +822,10 @@ const SupabaseBackend = {
           });
         }
 
-        return {
+          const totalQ = (matched.correct_answers || 0) + (matched.incorrect_answers || 0) + (matched.unanswered || 0);
+          const marksPerQ = Number(exam.marks_per_question) || 1;
+          const totalMarks = totalQ > 0 ? Math.round(totalQ * marksPerQ * 100) / 100 : (Number(exam.total_marks) || 100);
+          return {
           success: true,
           published: true,
           submissionId: matched.submission_id,
@@ -812,9 +838,9 @@ const SupabaseBackend = {
           correctAnswers: matched.correct_answers || 0,
           incorrectAnswers: matched.incorrect_answers || 0,
           unanswered: matched.unanswered || 0,
-          totalQuestions: (matched.correct_answers || 0) + (matched.incorrect_answers || 0) + (matched.unanswered || 0),
+          totalQuestions: totalQ,
           marksObtained: matched.marks_obtained || 0,
-          totalMarks: Number(exam.total_marks) || 100,
+          totalMarks,
           percentage: matched.percentage || 0,
           status: matched.status || "Evaluated",
           examName: exam.exam_name,
@@ -1392,19 +1418,24 @@ const MockBackend = {
                        (r.rollNumber && r.rollNumber.toLowerCase() === userId.toLowerCase()))
           .map(r => {
             const ex = exams.find(e => e.examId === r.examId) || {};
+            const totalQ = (r.correctAnswers || 0) + (r.incorrectAnswers || 0) + (r.unanswered || 0);
+            const marksPerQ = Number(ex.marksPerQuestion) || 1;
+            const totalMarks = totalQ > 0 ? Math.round(totalQ * marksPerQ * 100) / 100 : (Number(ex.totalMarks) || 100);
+            const marksObtained = r.marksObtained ?? 0;
+            const percentage = r.percentage ?? (totalMarks > 0 ? Math.round((marksObtained / totalMarks) * 10000) / 100 : 0);
             return {
               submissionId: r.submissionId,
               examId: r.examId,
               examName: ex.examName || "Examination",
               subject: ex.subject || "General",
               submissionDate: r.submissionDate,
-              correctAnswers: r.correctAnswers,
-              incorrectAnswers: r.incorrectAnswers,
-              unanswered: r.unanswered,
-              totalQuestions: (r.correctAnswers + r.incorrectAnswers + r.unanswered),
-              marksObtained: r.marksObtained,
-              totalMarks: ex.totalMarks || 100,
-              percentage: r.percentage,
+              correctAnswers: r.correctAnswers || 0,
+              incorrectAnswers: r.incorrectAnswers || 0,
+              unanswered: r.unanswered || 0,
+              totalQuestions: totalQ,
+              marksObtained,
+              totalMarks,
+              percentage,
               resultPublished: !!ex.resultPublished,
               showAnswerKey: !!ex.showAnswerKey
             };
@@ -1634,9 +1665,9 @@ const MockBackend = {
         });
         
         const rawMarks = (correctCount * marksPerQ) - (incorrectCount * negMark);
-        const maxMarks = questions.length * marksPerQ;
+        const maxMarks = Math.round((questions.length * marksPerQ) * 100) / 100;
         const marksObtained = Math.max(0, Math.round(rawMarks * 100) / 100);
-        const percentage = Math.round((marksObtained / maxMarks) * 10000) / 100;
+        const percentage = maxMarks > 0 ? Math.round((marksObtained / maxMarks) * 10000) / 100 : 0;
         
         const submissionId = "BIR-" + new Date().getFullYear() + "-" + Math.random().toString(36).substr(2, 6).toUpperCase();
         const submissionDate = new Date().toLocaleString();
@@ -1654,6 +1685,7 @@ const MockBackend = {
           incorrectAnswers: incorrectCount,
           unanswered: unansweredCount,
           marksObtained,
+          totalMarks: maxMarks,
           percentage,
           status: "Submitted"
         };
@@ -1667,13 +1699,30 @@ const MockBackend = {
           studentName,
           examName: exam.examName || "Examination",
           submissionDate,
-          message: "Your examination has been submitted successfully. Results will be available after publication by the teacher."
+          correctAnswers: correctCount,
+          incorrectAnswers: incorrectCount,
+          unanswered: unansweredCount,
+          totalQuestions: questions.length,
+          marksObtained,
+          totalMarks: maxMarks,
+          percentage,
+          resultPublished: !!exam.resultPublished,
+          message: "Your examination has been submitted successfully."
         };
       }
       
       case "getExamSubmissions": {
         const responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
-        const examSubmissions = responses.filter(r => r.examId === params.examId);
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const ex = exams.find(e => e.examId === params.examId) || {};
+        const marksPerQ = Number(ex.marksPerQuestion) || 1;
+        const examSubmissions = responses
+          .filter(r => r.examId === params.examId)
+          .map(r => {
+            const totalQ = (r.correctAnswers || 0) + (r.incorrectAnswers || 0) + (r.unanswered || 0);
+            const totalMarks = totalQ > 0 ? Math.round(totalQ * marksPerQ * 100) / 100 : (Number(ex.totalMarks) || 100);
+            return { ...r, totalMarks };
+          });
         return { success: true, submissions: examSubmissions };
       }
       
