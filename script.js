@@ -219,10 +219,12 @@ const SupabaseBackend = {
         }
 
         // Delete previous questions for this exam
-        await client.from("questions").delete().eq("exam_id", examId);
+        const { error: delErr } = await client.from("questions").delete().eq("exam_id", examId);
+        if (delErr) throw delErr;
 
+        const batchTag = Date.now().toString(36).slice(-4);
         const rows = questions.map((q, idx) => ({
-          question_id: q.questionId || `Q_${idx + 1}_${Math.random().toString(36).substr(2, 4)}`,
+          question_id: `${examId}_Q_${idx + 1}_${batchTag}_${Math.random().toString(36).substr(2, 3)}`,
           exam_id: examId,
           question: q.question,
           option_a: q.optionA,
@@ -1508,8 +1510,9 @@ const MockBackend = {
         let allQuestions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS);
         allQuestions = allQuestions.filter(q => q.examId !== examId);
         
+        const batchTag = Date.now().toString(36).slice(-4);
         const prepared = questions.map((q, idx) => ({
-          questionId: q.questionId || `Q_${idx + 1}_${Math.random().toString(36).substr(2, 4)}`,
+          questionId: `${examId}_Q_${idx + 1}_${batchTag}_${Math.random().toString(36).substr(2, 3)}`,
           examId: examId,
           question: q.question,
           optionA: q.optionA,
@@ -1906,7 +1909,7 @@ const QuestionParser = {
         errors.push({ rowNumber: i + 1, errors: rowErrors, question: questionText });
       } else {
         validQuestions.push({
-          questionId: `Q_${i}`,
+          questionId: `Q_${i}_${Math.random().toString(36).substr(2, 4)}`,
           question: questionText,
           optionA: optA,
           optionB: optB,
