@@ -91,8 +91,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=2.5"></script>
-  <script src="script.js?v=2.5"></script>
+  <script src="config.js?v=2.6"></script>
+  <script src="script.js?v=2.6"></script>
   <script>
     let allExamsData = [];
     let currentFilter = 'all';
@@ -138,14 +138,19 @@
       // 1. Add Exam Available Notices
       if (currentFilter === 'all' || currentFilter === 'exams') {
         activeExams.forEach(exam => {
+          const isPaidExam = normalizePaidFree(exam.accessType) === "Paid";
+          const accessBadge = isPaidExam
+            ? `<span class="badge" style="background:#f3e8ff; color:#6b21a8; border:1px solid #d8b4fe;">💎 PAID</span>`
+            : `<span class="badge badge-info">🆓 FREE</span>`;
+
           notices.push({
             type: 'exam',
             examId: exam.examId,
             title: `Latest Exam Available: ${exam.examName}`,
             subject: exam.subject,
             meta: `⏱️ Duration: ${exam.duration} mins | ❓ Questions: ${exam.totalQuestions || 'N/A'} | 🎯 Marks: ${exam.totalMarks || (exam.totalQuestions * exam.marksPerQuestion)}`,
-            badge: `<span class="badge badge-success"><span class="pulse-dot"></span> LIVE / ACTIVE</span>`,
-            actionLabel: `Login to Attempt Exam &rarr;`
+            badge: `<span class="badge badge-success"><span class="pulse-dot"></span> LIVE</span> ${accessBadge}`,
+            actionLabel: isPaidExam ? `Paid Students Login &rarr;` : `Login to Attempt Exam &rarr;`
           });
         });
       }

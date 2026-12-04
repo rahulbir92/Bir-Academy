@@ -194,6 +194,7 @@
                 <tr>
                   <th>Exam ID</th>
                   <th>Exam Name & Subject</th>
+                  <th>Category</th>
                   <th>Duration</th>
                   <th>Marking Scheme</th>
                   <th>Questions</th>
@@ -204,7 +205,7 @@
                 </tr>
               </thead>
               <tbody id="examsTableBody">
-                <tr><td colspan="9" style="text-align:center; padding: 2rem;">Loading examinations...</td></tr>
+                <tr><td colspan="10" style="text-align:center; padding: 2rem;">Loading examinations...</td></tr>
               </tbody>
             </table>
           </div>
@@ -229,12 +230,19 @@
 
           <!-- Student Filter & Search Bar -->
           <div style="display:flex; gap:12px; margin-bottom: 1.25rem; flex-wrap:wrap;">
-            <div style="flex:1; min-width: 250px;">
+            <div style="flex:1; min-width: 240px;">
               <input type="text" id="studentSearchInput" class="form-control" placeholder="Search by student name, User ID, or roll number..." oninput="filterStudentsTable()">
             </div>
-            <div style="width: 200px;">
+            <div style="width: 190px;">
               <select id="studentBatchFilter" class="form-select" onchange="filterStudentsTable()">
                 <option value="">All Batches / Classes</option>
+              </select>
+            </div>
+            <div style="width: 170px;">
+              <select id="studentPlanFilter" class="form-select" onchange="filterStudentsTable()">
+                <option value="">All Plans (Free &amp; Paid)</option>
+                <option value="Free">🆓 Free Students</option>
+                <option value="Paid">💎 Paid Students</option>
               </select>
             </div>
           </div>
@@ -250,12 +258,13 @@
                   <th>Roll Number</th>
                   <th>Class / Batch</th>
                   <th>Contact Info</th>
+                  <th>Plan</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="studentsTableBody">
-                <tr><td colspan="8" style="text-align:center; padding: 2rem;">Loading student accounts...</td></tr>
+                <tr><td colspan="9" style="text-align:center; padding: 2rem;">Loading student accounts...</td></tr>
               </tbody>
             </table>
           </div>
@@ -303,6 +312,15 @@
                   <option value="0.5">0.5 marks (-50%)</option>
                   <option value="1">1.0 mark (-100%)</option>
                 </select>
+              </div>
+
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label" for="examAccessInput">Mock Test Category (Free vs Paid) <span class="required">*</span></label>
+                <select id="examAccessInput" class="form-select">
+                  <option value="Free">🆓 Free Test — Available for all registered students</option>
+                  <option value="Paid">💎 Paid Test — Available for Paid students only</option>
+                </select>
+                <div class="form-help">You can also switch any test between Free and Paid later in Manage Exams.</div>
               </div>
 
               <div class="form-group">
@@ -690,6 +708,14 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label class="form-label" for="modalStudentMembership">Student Plan (Free vs Paid) <span class="required">*</span></label>
+          <select id="modalStudentMembership" class="form-select">
+            <option value="Free">🆓 Free Student (Free Tests Only)</option>
+            <option value="Paid">💎 Paid Student (Free + All Paid Tests Unlocked)</option>
+          </select>
+        </div>
+
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" onclick="hideModal('studentModal')">Cancel</button>
           <button type="submit" class="btn btn-success" id="btnSaveStudent">Save Account</button>
@@ -735,6 +761,7 @@
                 <th>Student Name</th>
                 <th>Roll No</th>
                 <th>Batch</th>
+                <th>Plan</th>
               </tr>
             </thead>
             <tbody id="studentImportTableBody"></tbody>
@@ -770,8 +797,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=2.5"></script>
-  <script src="script.js?v=2.5"></script>
+  <script src="config.js?v=2.6"></script>
+  <script src="script.js?v=2.6"></script>
   <script>
     // State
     let currentExamsList = [];
@@ -1073,12 +1100,18 @@
     function loadExamsTable() {
       const tbody = document.getElementById("examsTableBody");
       if (currentExamsList.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:2rem; color:var(--text-muted);">No examinations created yet. Click "Create New Exam" to begin.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:2rem; color:var(--text-muted);">No examinations created yet. Click "Create New Exam" to begin.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = currentExamsList.map(exam => {
         const studentUrl = `${window.location.origin}${window.location.pathname.replace('teacher.html', '')}student.html?examId=${encodeURIComponent(exam.examId)}`;
+        const isPaid = normalizePaidFree(exam.accessType) === "Paid";
+        const nextAccess = isPaid ? "Free" : "Paid";
+        const catBadge = isPaid
+          ? `<span class="badge" style="background:#f3e8ff; color:#6b21a8; border:1px solid #d8b4fe;">💎 PAID 🔒</span>`
+          : `<span class="badge badge-success">🆓 FREE</span>`;
+
         return `
           <tr>
             <td><code style="font-weight:bold; color:var(--primary-navy);">${exam.examId}</code></td>
@@ -1086,6 +1119,7 @@
               <strong>${exam.examName}</strong><br>
               <span style="font-size:0.8rem; color:var(--text-muted);">Subject: ${exam.subject}</span>
             </td>
+            <td>${catBadge}</td>
             <td>${exam.duration} mins</td>
             <td>
               <span style="font-size:0.85rem;">+${exam.marksPerQuestion || 1} | -${exam.negativeMarking || 0}</span>
@@ -1104,6 +1138,9 @@
             </td>
             <td>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" title="Switch Free/Paid" onclick="toggleExamAccess('${exam.examId}', '${nextAccess}')">
+                  ${isPaid ? '🆓 Make Free' : '💎 Make Paid'}
+                </button>
                 <button class="btn btn-outline btn-sm" title="Copy Student Link" onclick="copyExamLink('${studentUrl}')">🔗 Link</button>
                 <button class="btn btn-outline-primary btn-sm" onclick="prepareUploadForExam('${exam.examId}')">📥 Upload</button>
                 <button class="btn btn-outline btn-sm" onclick="viewExamSubmissions('${exam.examId}')">📊 Results</button>
@@ -1116,6 +1153,20 @@
           </tr>
         `;
       }).join("");
+    }
+
+    async function toggleExamAccess(examId, newAccess) {
+      try {
+        const res = await apiCall("updateExamAccess", { examId, accessType: newAccess });
+        if (res.success) {
+          showToast(res.message || `Exam switched to ${newAccess}!`, "success");
+          refreshAllData();
+        } else {
+          showToast(res.error || "Failed to update exam category", "danger", 6000);
+        }
+      } catch (err) {
+        showToast("Error: " + err.message, "danger");
+      }
     }
 
     function copyExamLink(url) {
@@ -1160,11 +1211,18 @@
     function loadStudentsTable(list = currentStudentsList) {
       const tbody = document.getElementById("studentsTableBody");
       if (!list || list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:2rem; color:var(--text-muted);">No student accounts found. Click "Add Student" or "Import Excel/CSV" to create accounts.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:2rem; color:var(--text-muted);">No student accounts found. Click "Add Student" or "Import Excel/CSV" to create accounts.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = list.map(s => `
+      tbody.innerHTML = list.map(s => {
+        const isPaid = normalizePaidFree(s.membershipType) === "Paid";
+        const nextPlan = isPaid ? "Free" : "Paid";
+        const planBadge = isPaid
+          ? `<span class="badge" style="background:#f3e8ff; color:#6b21a8; border:1px solid #d8b4fe;">💎 Paid</span>`
+          : `<span class="badge badge-info">🆓 Free</span>`;
+
+        return `
         <tr>
           <td><code style="font-weight:bold; color:var(--primary-navy); font-size:0.95rem;">${s.userId}</code></td>
           <td>
@@ -1174,13 +1232,17 @@
           <td>${s.rollNumber || 'N/A'}</td>
           <td><span class="badge badge-info">${s.classBatch || 'General'}</span></td>
           <td><span style="font-size:0.85rem; color:var(--text-muted);">${s.emailPhone || 'N/A'}</span></td>
+          <td>${planBadge}</td>
           <td>
             <span class="badge ${s.status === 'Active' ? 'badge-active' : 'badge-inactive'}">
               ${s.status || 'Active'}
             </span>
           </td>
           <td>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" onclick="toggleStudentMembership('${s.userId}', '${nextPlan}')">
+                ${isPaid ? '🆓 Set Free' : '💎 Make Paid'}
+              </button>
               <button class="btn btn-outline btn-sm" onclick="editStudentAccount('${s.userId}')">✏️ Edit</button>
               <button class="btn btn-outline btn-sm" onclick="toggleStudentStatus('${s.userId}', '${s.status === 'Active' ? 'Blocked' : 'Active'}')">
                 ${s.status === 'Active' ? '🚫 Block' : '✓ Unblock'}
@@ -1189,12 +1251,14 @@
             </div>
           </td>
         </tr>
-      `).join("");
+      `;
+      }).join("");
     }
 
     function filterStudentsTable() {
       const query = document.getElementById("studentSearchInput").value.trim().toLowerCase();
       const batch = document.getElementById("studentBatchFilter").value;
+      const planFilter = document.getElementById("studentPlanFilter") ? document.getElementById("studentPlanFilter").value : "";
 
       const filtered = currentStudentsList.filter(s => {
         const matchQuery = !query || 
@@ -1202,7 +1266,8 @@
           s.userId.toLowerCase().includes(query) || 
           (s.rollNumber && s.rollNumber.toLowerCase().includes(query));
         const matchBatch = !batch || (s.classBatch === batch);
-        return matchQuery && matchBatch;
+        const matchPlan = !planFilter || (normalizePaidFree(s.membershipType) === planFilter);
+        return matchQuery && matchBatch && matchPlan;
       });
 
       loadStudentsTable(filtered);
@@ -1219,6 +1284,7 @@
       document.getElementById("modalStudentClass").value = "Batch A";
       document.getElementById("modalStudentContact").value = "";
       document.getElementById("modalStudentStatus").value = "Active";
+      document.getElementById("modalStudentMembership").value = "Free";
       showModal("studentModal");
     }
 
@@ -1236,6 +1302,7 @@
       document.getElementById("modalStudentClass").value = s.classBatch || "";
       document.getElementById("modalStudentContact").value = s.emailPhone || "";
       document.getElementById("modalStudentStatus").value = s.status || "Active";
+      document.getElementById("modalStudentMembership").value = normalizePaidFree(s.membershipType);
       showModal("studentModal");
     }
 
@@ -1248,6 +1315,7 @@
       const classBatch = document.getElementById("modalStudentClass").value.trim();
       const emailPhone = document.getElementById("modalStudentContact").value.trim();
       const status = document.getElementById("modalStudentStatus").value;
+      const membershipType = document.getElementById("modalStudentMembership").value;
 
       const btn = document.getElementById("btnSaveStudent");
       btn.disabled = true;
@@ -1256,7 +1324,7 @@
       try {
         const action = editingStudentUserId ? "updateStudent" : "createStudent";
         const res = await apiCall(action, {
-          userId, password, studentName, rollNumber, classBatch, emailPhone, status
+          userId, password, studentName, rollNumber, classBatch, emailPhone, status, membershipType
         });
 
         if (res.success) {
@@ -1271,6 +1339,21 @@
       } finally {
         btn.disabled = false;
         btn.innerText = "Save Account";
+      }
+    }
+
+    async function toggleStudentMembership(userId, newPlan) {
+      try {
+        const res = await apiCall("updateStudent", { userId, membershipType: newPlan });
+        if (res.success) {
+          showToast(`Student ${userId} is now a ${newPlan} member!`, "success");
+          await refreshAllData();
+          filterStudentsTable();
+        } else {
+          showToast(res.error || "Failed to update student plan", "danger", 6000);
+        }
+      } catch (err) {
+        showToast("Error: " + err.message, "danger");
       }
     }
 
@@ -1335,6 +1418,7 @@
             <td><strong>${s.studentName}</strong></td>
             <td>${s.rollNumber}</td>
             <td>${s.classBatch}</td>
+            <td>${s.membershipType || 'Free'}</td>
           </tr>
         `).join("");
 
@@ -1386,6 +1470,7 @@
       const negativeMarking = Number(document.getElementById("negMarkInput").value);
       const startTime = document.getElementById("startTimeInput").value;
       const endTime = document.getElementById("endTimeInput").value;
+      const accessType = document.getElementById("examAccessInput") ? document.getElementById("examAccessInput").value : "Free";
 
       const btn = document.getElementById("createExamBtn");
       btn.disabled = true;
@@ -1393,7 +1478,7 @@
 
       try {
         const res = await apiCall("createExam", {
-          examName, subject, duration, marksPerQuestion, negativeMarking, startTime, endTime, status: "Active"
+          examName, subject, duration, marksPerQuestion, negativeMarking, accessType, startTime, endTime, status: "Active"
         });
 
         if (res.success) {

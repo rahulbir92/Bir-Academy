@@ -195,7 +195,10 @@
     <div class="card" style="border-left: 5px solid var(--accent-green); margin-bottom: 2rem;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
         <div>
-          <h1 style="font-size: 1.5rem; color: var(--primary-navy); font-weight: 800;">Welcome, <span id="dashStudentName">Candidate</span>!</h1>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+            <h1 style="font-size: 1.5rem; color: var(--primary-navy); font-weight: 800; margin:0;">Welcome, <span id="dashStudentName">Candidate</span>!</h1>
+            <span id="dashStudentPlanBadge" class="badge badge-info">🆓 Free Account</span>
+          </div>
           <p style="color: var(--text-muted); font-size: 0.9rem;" id="dashStudentMetaInfo">User ID: -- | Roll: -- | Class: --</p>
         </div>
         <button class="btn btn-outline-primary btn-sm" onclick="loadStudentDashboardData()">🔄 Refresh Dashboard</button>
@@ -211,7 +214,13 @@
 
     <!-- TAB 1: AVAILABLE EXAMINATIONS -->
     <div id="studentTab-availableExams">
-      <div id="studentExamsList" class="features-grid" style="margin-top: 1rem;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:1.25rem;">
+        <button type="button" class="btn btn-primary btn-sm" id="examFilterBtn-all" onclick="setStudentExamFilter('all')">All Tests</button>
+        <button type="button" class="btn btn-outline btn-sm" id="examFilterBtn-free" onclick="setStudentExamFilter('free')">🆓 Free Tests</button>
+        <button type="button" class="btn btn-outline btn-sm" id="examFilterBtn-paid" onclick="setStudentExamFilter('paid')">💎 Paid Tests</button>
+        <button type="button" class="btn btn-outline btn-sm" id="examFilterBtn-completed" onclick="setStudentExamFilter('completed')">✓ Completed</button>
+      </div>
+      <div id="studentExamsList" class="features-grid" style="margin-top: 0.5rem;">
         <div style="text-align:center; padding: 3rem; grid-column: 1 / -1; color:var(--text-muted);">
           <p>Loading available examinations...</p>
         </div>
@@ -562,10 +571,34 @@
     </div>
   </div>
 
+  <!-- PAID TEST LOCKED MODAL -->
+  <div class="modal-backdrop" id="paidLockedModal">
+    <div class="modal-content" style="max-width: 480px; text-align: center; border-top: 5px solid #7c3aed;">
+      <div style="font-size: 2.75rem; margin-bottom: 0.5rem;">🔒</div>
+      <h3 style="color: #5b21b6; font-size: 1.35rem; margin-bottom: 0.5rem;">Paid Test Locked</h3>
+      <p style="color: var(--text-dark); font-weight: 600; margin-bottom: 0.75rem;" id="lockedExamTitle">
+        This mock test is reserved for Paid students.
+      </p>
+      <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem; line-height: 1.5;">
+        Your account is currently on the <strong>🆓 Free Plan</strong>. Contact Bir Academy administration with your User ID below to upgrade your account to <strong>💎 Paid Member</strong> and unlock all paid mock tests.
+      </p>
+
+      <div style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:var(--radius-md); padding:1rem; margin-bottom:1.25rem;">
+        <div style="font-size:0.78rem; color:#6d28d9; font-weight:700; margin-bottom:4px;">YOUR STUDENT USER ID</div>
+        <code id="lockedStudentUserId" style="font-size:1.25rem; font-weight:800; color:#4c1d95;">--</code>
+      </div>
+
+      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="copyLockedUserId()">📋 Copy User ID</button>
+        <button type="button" class="btn btn-primary" onclick="hideModal('paidLockedModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=2.5"></script>
-  <script src="script.js?v=2.5"></script>
+  <script src="config.js?v=2.6"></script>
+  <script src="script.js?v=2.6"></script>
   <script>
     // Ensure showToast is always available even before script.js completes
     if (typeof showToast === "undefined") {
@@ -653,6 +686,7 @@
       document.getElementById("dashStudentName").innerText = currentStudent.studentName;
       document.getElementById("dashStudentMetaInfo").innerText = 
         `User ID: ${currentStudent.userId} | Roll: ${currentStudent.rollNumber || 'N/A'} | Batch: ${currentStudent.classBatch || 'General'}`;
+      updateStudentPlanBadge();
 
       loadStudentDashboardData();
 
@@ -1262,10 +1296,57 @@
     }
 
     // Load Student Dashboard Data
+    let currentExamFilter = "all";
+
+    function updateStudentPlanBadge() {
+      const badge = document.getElementById("dashStudentPlanBadge");
+      if (!badge || !currentStudent) return;
+      const isPaid = normalizePaidFree(currentStudent.membershipType) === "Paid";
+      if (isPaid) {
+        badge.className = "badge";
+        badge.style.cssText = "background:#f3e8ff; color:#6b21a8; border:1px solid #d8b4fe;";
+        badge.innerText = "💎 Paid Member";
+      } else {
+        badge.className = "badge badge-info";
+        badge.style.cssText = "";
+        badge.innerText = "🆓 Free Account";
+      }
+    }
+
+    function setStudentExamFilter(filterType) {
+      currentExamFilter = filterType;
+      ["all", "free", "paid", "completed"].forEach(f => {
+        const btn = document.getElementById(`examFilterBtn-${f}`);
+        if (btn) btn.className = (f === filterType) ? "btn btn-primary btn-sm" : "btn btn-outline btn-sm";
+      });
+      renderStudentExams();
+    }
+
+    function openPaidLockedModal(examName, examId) {
+      const titleEl = document.getElementById("lockedExamTitle");
+      const uidEl = document.getElementById("lockedStudentUserId");
+      if (titleEl) titleEl.innerText = `'${examName}' (${examId}) is a Paid Test.`;
+      if (uidEl && currentStudent) uidEl.innerText = currentStudent.userId;
+      showModal("paidLockedModal");
+    }
+
+    function copyLockedUserId() {
+      const uid = document.getElementById("lockedStudentUserId")?.innerText || "";
+      if (!uid) return;
+      navigator.clipboard.writeText(uid).then(() => {
+        showToast("User ID copied! Share it with Bir Academy admin to unlock Paid Tests.", "success");
+      });
+    }
+
     async function loadStudentDashboardData() {
       try {
         const res = await apiCall("getStudentDashboard", { userId: currentStudent.userId });
         if (res.success) {
+          if (res.membershipType) {
+            currentStudent.membershipType = normalizePaidFree(res.membershipType);
+            sessionStorage.setItem(CONFIG.STORAGE_KEYS.CURRENT_STUDENT, JSON.stringify(currentStudent));
+            updateStudentPlanBadge();
+          }
           studentExams = res.exams || [];
           studentSubmissions = res.submissions || [];
           renderStudentExams();
@@ -1278,18 +1359,42 @@
 
     function renderStudentExams() {
       const container = document.getElementById("studentExamsList");
-      if (studentExams.length === 0) {
+      const isPaidStudent = currentStudent && normalizePaidFree(currentStudent.membershipType) === "Paid";
+
+      const filteredExams = studentExams.filter(exam => {
+        const isPaidExam = normalizePaidFree(exam.accessType) === "Paid";
+        const alreadySubmitted = studentSubmissions.some(s => s.examId === exam.examId);
+        if (currentExamFilter === "free") return !isPaidExam;
+        if (currentExamFilter === "paid") return isPaidExam;
+        if (currentExamFilter === "completed") return alreadySubmitted;
+        return true;
+      });
+
+      if (filteredExams.length === 0) {
         container.innerHTML = `
           <div class="card" style="grid-column: 1 / -1; text-align:center; padding: 3rem;">
-            <p style="font-size:1.1rem; color:var(--text-muted);">No examinations are currently active.</p>
+            <p style="font-size:1.1rem; color:var(--text-muted);">No examinations found matching this filter.</p>
           </div>
         `;
         return;
       }
 
-      container.innerHTML = studentExams.map(exam => {
+      container.innerHTML = filteredExams.map(exam => {
         const alreadySubmitted = studentSubmissions.some(s => s.examId === exam.examId);
-        
+        const isPaidExam = normalizePaidFree(exam.accessType) === "Paid";
+        const isLocked = isPaidExam && !isPaidStudent;
+
+        const categoryBadge = isPaidExam
+          ? `<span class="badge" style="background:#f3e8ff; color:#6b21a8; border:1px solid #d8b4fe;">💎 PAID</span>`
+          : `<span class="badge badge-success">🆓 FREE</span>`;
+
+        let statusBadge = `<span class="badge badge-active">Available</span>`;
+        if (alreadySubmitted) {
+          statusBadge = `<span class="badge badge-success">✓ Completed</span>`;
+        } else if (isLocked) {
+          statusBadge = `<span class="badge badge-warning">🔒 Locked</span>`;
+        }
+
         let actionBtn = "";
         if (alreadySubmitted) {
           actionBtn = `
@@ -1302,6 +1407,12 @@
               </a>
             </div>
           `;
+        } else if (isLocked) {
+          actionBtn = `
+            <button type="button" class="btn btn-outline btn-block" style="border-color:#a855f7; color:#6b21a8; font-weight:700;" onclick="openPaidLockedModal('${escapeHtml(exam.examName)}', '${exam.examId}')">
+              🔒 Locked — Paid Students Only
+            </button>
+          `;
         } else {
           actionBtn = `
             <button class="btn btn-success btn-block" onclick="prepareExamForStudent('${exam.examId}')">
@@ -1311,9 +1422,12 @@
         }
 
         return `
-          <div class="feature-card" style="border-top: 4px solid var(--primary-navy);">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.75rem;">
-              <span class="badge ${alreadySubmitted ? 'badge-success' : 'badge-active'}">${alreadySubmitted ? 'Completed' : 'Available'}</span>
+          <div class="feature-card" style="border-top: 4px solid ${isPaidExam ? '#7c3aed' : 'var(--accent-green)'}; ${isLocked ? 'opacity:0.92;' : ''}">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; flex-wrap:wrap; margin-bottom:0.75rem;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${categoryBadge}
+                ${statusBadge}
+              </div>
               <span style="font-size:0.8rem; font-weight:600; color:var(--text-muted); font-family:monospace;">${exam.examId}</span>
             </div>
             <h3 style="margin-bottom:0.35rem;">${exam.examName}</h3>
@@ -1371,8 +1485,12 @@
     async function prepareExamForStudent(examId) {
       showToast("Loading examination details...", "info", 1500);
       try {
-        const res = await apiCall("getExamForStudent", { examId });
+        const res = await apiCall("getExamForStudent", { examId, userId: currentStudent ? currentStudent.userId : "" });
         if (!res.success) {
+          if (res.locked) {
+            openPaidLockedModal(res.examName || "Paid Test", examId);
+            return;
+          }
           showToast(res.error || "Cannot load examination.", "danger", 5000);
           return;
         }

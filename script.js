@@ -79,6 +79,18 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
+/**
+ * Normalizes Free vs Paid category/membership strings uniformly.
+ */
+function normalizePaidFree(value) {
+  return String(value || "").trim().toLowerCase() === "paid" ? "Paid" : "Free";
+}
+
+function isSchemaColumnError(err, colName) {
+  const msg = String(err && (err.message || err.details || err.hint) || "").toLowerCase();
+  return msg.includes(colName.toLowerCase()) && (msg.includes("column") || msg.includes("schema"));
+}
+
 let supabaseClient = null;
 function getSupabase() {
   if (!supabaseClient && typeof supabase !== "undefined" && CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY) {
@@ -151,6 +163,7 @@ const SupabaseBackend = {
           totalMarks: Number(e.total_marks) || 100,
           marksPerQuestion: Number(e.marks_per_question) || 1,
           negativeMarking: Number(e.negative_marking) || 0,
+          accessType: normalizePaidFree(e.access_type || e.accessType),
           status: e.status || "Active",
           resultPublished: !!e.result_published,
           showAnswerKey: typeof e.show_answer_key !== "undefined" ? !!e.show_answer_key : true,
@@ -166,6 +179,7 @@ const SupabaseBackend = {
 
       case "createExam": {
         const examId = params.examId || "EXAM-" + Math.random().toString(36).substr(2, 6).toUpperCase();
+        const accessType = normalizePaidFree(params.accessType);
         const newRow = {
           exam_id: examId,
           exam_name: params.examName || "Untitled Exam",
@@ -174,6 +188,7 @@ const SupabaseBackend = {
           total_marks: Number(params.totalMarks) || 100,
           marks_per_question: Number(params.marksPerQuestion) || 1,
           negative_marking: Number(params.negativeMarking) || 0,
+          access_type: accessType,
           status: params.status || "Active",
           result_published: params.resultPublished === true || params.resultPublished === "Yes",
           show_answer_key: params.showAnswerKey === true || params.showAnswerKey === "Yes",
@@ -182,8 +197,19 @@ const SupabaseBackend = {
         };
 
         const { error } = await client.from("examinations").insert([newRow]);
-        if (error) throw error;
-        return { success: true, examId, message: "Exam created successfully!" };
+        if (error) {
+          if (isSchemaColumnError(error, "access_type")) {
+            if (accessType === "Free") {
+              delete newRow.access_type;
+              const { error: retryErr } = await client.from("examinations").insert([newRow]);
+              if (retryErr) throw retryErr;
+              return { success: true, examId, message: "Exam created! (Run SQL ALTER TABLE to enable Paid category column.)" };
+            }
+            return { success: false, error: "Supabase needs the 'access_type' column on 'examinations'. Please run the SQL update in Supabase SQL Editor first." };
+          }
+          throw error;
+        }
+        return { success: true, examId, message: `${accessType} exam created successfully!` };
       }
 
       case "saveQuestions": {
@@ -223,6 +249,18 @@ const SupabaseBackend = {
         return { success: true, message: `Exam status changed to ${params.status}` };
       }
 
+      case "updateExamAccess": {
+        const accessType = normalizePaidFree(params.accessType);
+        const { error } = await client.from("examinations").update({ access_type: accessType }).eq("exam_id", params.examId);
+        if (error) {
+          if (isSchemaColumnError(error, "access_type")) {
+            return { success: false, error: "Please add 'access_type' column to 'examinations' in Supabase SQL Editor first." };
+          }
+          throw error;
+        }
+        return { success: true, accessType, message: `Exam category updated to ${accessType}!` };
+      }
+
       case "publishResults": {
         const isPub = (params.publish === true || params.publish === "true" || params.publish === "Yes");
         const updates = { result_published: isPub };
@@ -252,6 +290,7 @@ const SupabaseBackend = {
           rollNumber: s.roll_number || s.user_id,
           classBatch: s.class_batch || "General",
           emailPhone: s.email_phone || "",
+          membershipType: normalizePaidFree(s.membership_type || s.membershipType),
           status: s.status || "Active",
           createdAt: s.created_at
         }));
@@ -259,24 +298,36 @@ const SupabaseBackend = {
       }
 
       case "createStudent": {
-        const { userId, password, studentName, rollNumber, classBatch, emailPhone, status } = params;
+        const { userId, password, studentName, rollNumber, classBatch, emailPhone, status, membershipType } = params;
         if (!userId || !password || !studentName) {
           return { success: false, error: "User ID, Password, and Student Name are required." };
         }
-        const { error } = await client.from("students").insert([{
+        const plan = normalizePaidFree(membershipType);
+        const row = {
           user_id: userId.trim(),
           password: password.trim(),
           student_name: studentName.trim(),
           roll_number: (rollNumber || userId).trim(),
           class_batch: (classBatch || "General").trim(),
           email_phone: (emailPhone || "").trim(),
+          membership_type: plan,
           status: status || "Active"
-        }]);
+        };
+        const { error } = await client.from("students").insert([row]);
         if (error) {
           if (error.code === "23505") return { success: false, error: `Student with User ID '${userId}' already exists.` };
+          if (isSchemaColumnError(error, "membership_type")) {
+            if (plan === "Free") {
+              delete row.membership_type;
+              const { error: retryErr } = await client.from("students").insert([row]);
+              if (retryErr) throw retryErr;
+              return { success: true, message: `Student '${studentName}' created!` };
+            }
+            return { success: false, error: "Please add 'membership_type' column to 'students' in Supabase SQL Editor first." };
+          }
           throw error;
         }
-        return { success: true, message: `Student '${studentName}' created successfully!` };
+        return { success: true, message: `Student '${studentName}' (${plan}) created successfully!` };
       }
 
       case "importStudents": {
@@ -290,11 +341,20 @@ const SupabaseBackend = {
           roll_number: String(s.rollNumber || s.userId || "").trim(),
           class_batch: String(s.classBatch || "General").trim(),
           email_phone: String(s.emailPhone || "").trim(),
+          membership_type: normalizePaidFree(s.membershipType),
           status: s.status || "Active"
         })).filter(s => s.user_id && s.student_name);
 
         const { data, error } = await client.from("students").upsert(rows, { onConflict: "user_id" }).select();
-        if (error) throw error;
+        if (error) {
+          if (isSchemaColumnError(error, "membership_type")) {
+            const fallbackRows = rows.map(({ membership_type, ...rest }) => rest);
+            const { data: fbData, error: fbErr } = await client.from("students").upsert(fallbackRows, { onConflict: "user_id" }).select();
+            if (fbErr) throw fbErr;
+            return { success: true, imported: (fbData || fallbackRows).length, message: `Imported ${fallbackRows.length} students successfully!` };
+          }
+          throw error;
+        }
         return { success: true, imported: (data || rows).length, message: `Imported ${rows.length} students successfully!` };
       }
 
@@ -307,9 +367,17 @@ const SupabaseBackend = {
         if (params.classBatch) updates.class_batch = params.classBatch;
         if (params.emailPhone) updates.email_phone = params.emailPhone;
         if (params.status) updates.status = params.status;
+        if (typeof params.membershipType !== "undefined") {
+          updates.membership_type = normalizePaidFree(params.membershipType);
+        }
 
         const { error } = await client.from("students").update(updates).eq("user_id", userId);
-        if (error) throw error;
+        if (error) {
+          if (isSchemaColumnError(error, "membership_type")) {
+            return { success: false, error: "Please add 'membership_type' column to 'students' in Supabase SQL Editor first." };
+          }
+          throw error;
+        }
         return { success: true, message: "Student account updated successfully!" };
       }
 
@@ -363,13 +431,23 @@ const SupabaseBackend = {
           roll_number: newRoll,
           class_batch: newBatch,
           email_phone: email || phone,
+          membership_type: "Free",
           status: "Active"
         };
 
         const { error: insErr } = await client.from("students").insert([newRow]);
         if (insErr) {
-          newRow.user_id = "STD-" + Math.random().toString(36).substr(2, 4).toUpperCase();
-          await client.from("students").insert([newRow]);
+          if (isSchemaColumnError(insErr, "membership_type")) {
+            delete newRow.membership_type;
+            const { error: retryErr } = await client.from("students").insert([newRow]);
+            if (retryErr) {
+              newRow.user_id = "STD-" + Math.random().toString(36).substr(2, 4).toUpperCase();
+              await client.from("students").insert([newRow]);
+            }
+          } else {
+            newRow.user_id = "STD-" + Math.random().toString(36).substr(2, 4).toUpperCase();
+            await client.from("students").insert([newRow]);
+          }
         }
 
         const safeStudent = {
@@ -378,6 +456,7 @@ const SupabaseBackend = {
           rollNumber: newRow.roll_number,
           classBatch: newRow.class_batch,
           emailPhone: email || phone,
+          membershipType: "Free",
           status: "Active"
         };
 
@@ -420,6 +499,7 @@ const SupabaseBackend = {
           rollNumber: data.roll_number || data.user_id,
           classBatch: data.class_batch || "General",
           emailPhone: data.email_phone || "",
+          membershipType: normalizePaidFree(data.membership_type || data.membershipType),
           status: data.status
         };
 
@@ -457,31 +537,37 @@ const SupabaseBackend = {
 
       case "getStudentDashboard": {
         const { userId } = params;
-        const { data: exams } = await client.from("examinations").select("*").eq("status", "Active");
+        const { data: allExams } = await client.from("examinations").select("*");
         const { data: questions } = await client.from("questions").select("exam_id");
         const { data: submissions } = await client.from("submissions").select("*").ilike("user_id", userId.trim());
+        const { data: studentRow } = await client.from("students").select("*").ilike("user_id", userId.trim()).maybeSingle();
+
+        const studentMembership = studentRow ? normalizePaidFree(studentRow.membership_type || studentRow.membershipType) : "Free";
 
         const qCounts = {};
         (questions || []).forEach(q => { qCounts[q.exam_id] = (qCounts[q.exam_id] || 0) + 1; });
 
-        const activeExams = (exams || []).map(e => ({
-          examId: e.exam_id,
-          examName: e.exam_name,
-          subject: e.subject || "General",
-          duration: Number(e.duration) || 30,
-          totalMarks: Number(e.total_marks) || 100,
-          marksPerQuestion: Number(e.marks_per_question) || 1,
-          negativeMarking: Number(e.negative_marking) || 0,
-          status: e.status,
-          resultPublished: !!e.result_published,
-          showAnswerKey: typeof e.show_answer_key !== "undefined" ? !!e.show_answer_key : true,
-          startTime: e.start_time || "",
-          endTime: e.end_time || "",
-          totalQuestions: qCounts[e.exam_id] || 0
-        }));
+        const activeExams = (allExams || [])
+          .filter(e => e.status === "Active")
+          .map(e => ({
+            examId: e.exam_id,
+            examName: e.exam_name,
+            subject: e.subject || "General",
+            duration: Number(e.duration) || 30,
+            totalMarks: Number(e.total_marks) || 100,
+            marksPerQuestion: Number(e.marks_per_question) || 1,
+            negativeMarking: Number(e.negative_marking) || 0,
+            accessType: normalizePaidFree(e.access_type || e.accessType),
+            status: e.status,
+            resultPublished: !!e.result_published,
+            showAnswerKey: typeof e.show_answer_key !== "undefined" ? !!e.show_answer_key : true,
+            startTime: e.start_time || "",
+            endTime: e.end_time || "",
+            totalQuestions: qCounts[e.exam_id] || 0
+          }));
 
         const mySubmissions = (submissions || []).map(s => {
-          const matchedExam = (exams || []).find(e => e.exam_id === s.exam_id) || {};
+          const matchedExam = (allExams || []).find(e => e.exam_id === s.exam_id) || {};
           const isPub = !!matchedExam.result_published;
           return {
             submissionId: s.submission_id,
@@ -501,14 +587,34 @@ const SupabaseBackend = {
           };
         });
 
-        return { success: true, exams: activeExams, submissions: mySubmissions };
+        return { success: true, exams: activeExams, submissions: mySubmissions, membershipType: studentMembership };
       }
 
       case "getExamForStudent": {
-        const { examId } = params;
+        const { examId, userId } = params;
         const { data: exam, error: exErr } = await client.from("examinations").select("*").eq("exam_id", examId).single();
         if (exErr || !exam) return { success: false, error: "Examination not found." };
         if (exam.status !== "Active") return { success: false, error: "This examination is not active." };
+
+        const accessType = normalizePaidFree(exam.access_type || exam.accessType);
+        if (accessType === "Paid") {
+          let isPaidStudent = false;
+          if (userId) {
+            const { data: stu } = await client.from("students").select("*").ilike("user_id", String(userId).trim()).maybeSingle();
+            if (stu && normalizePaidFree(stu.membership_type || stu.membershipType) === "Paid") {
+              isPaidStudent = true;
+            }
+          }
+          if (!isPaidStudent) {
+            return {
+              success: false,
+              locked: true,
+              accessType: "Paid",
+              examName: exam.exam_name,
+              error: `🔒 '${exam.exam_name}' is a Paid Test available only for Paid students.`
+            };
+          }
+        }
 
         // Fetch questions WITHOUT correct_answer
         const { data: questions, error: qErr } = await client
@@ -539,6 +645,7 @@ const SupabaseBackend = {
             totalMarks: Number(exam.total_marks) || 100,
             marksPerQuestion: Number(exam.marks_per_question) || 1,
             negativeMarking: Number(exam.negative_marking) || 0,
+            accessType: accessType,
             startTime: exam.start_time,
             endTime: exam.end_time
           },
@@ -979,12 +1086,15 @@ const MockBackend = {
       // STUDENT ACCOUNT MANAGEMENT (TEACHER)
       // ------------------------------------------
       case "getStudents": {
-        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS).map(s => ({
+          ...s,
+          membershipType: normalizePaidFree(s.membershipType)
+        }));
         return { success: true, students };
       }
 
       case "createStudent": {
-        const { userId, password, studentName, rollNumber, classBatch, emailPhone, status } = params;
+        const { userId, password, studentName, rollNumber, classBatch, emailPhone, status, membershipType } = params;
         if (!userId || !password || !studentName) {
           return { success: false, error: "User ID, Password, and Student Name are required." };
         }
@@ -994,6 +1104,7 @@ const MockBackend = {
           return { success: false, error: `A student with User ID '${userId}' already exists.` };
         }
 
+        const plan = normalizePaidFree(membershipType);
         const newStudent = {
           userId: userId.trim(),
           password: password.trim(),
@@ -1001,13 +1112,14 @@ const MockBackend = {
           rollNumber: (rollNumber || userId).trim(),
           classBatch: (classBatch || "General").trim(),
           emailPhone: (emailPhone || "").trim(),
+          membershipType: plan,
           status: status || "Active",
           createdAt: new Date().toISOString()
         };
 
         students.unshift(newStudent);
         this.setStorage(CONFIG.STORAGE_KEYS.STUDENTS, students);
-        return { success: true, userId: newStudent.userId, message: `Student '${studentName}' created successfully!` };
+        return { success: true, userId: newStudent.userId, message: `Student '${studentName}' (${plan}) created successfully!` };
       }
 
       case "importStudents": {
@@ -1035,6 +1147,7 @@ const MockBackend = {
             rollNumber: String(s.rollNumber || uId).trim(),
             classBatch: String(s.classBatch || "General").trim(),
             emailPhone: String(s.emailPhone || "").trim(),
+            membershipType: normalizePaidFree(s.membershipType),
             status: s.status || "Active",
             createdAt: new Date().toISOString()
           });
@@ -1057,6 +1170,9 @@ const MockBackend = {
         if (params.classBatch) target.classBatch = params.classBatch;
         if (params.emailPhone) target.emailPhone = params.emailPhone;
         if (params.status) target.status = params.status;
+        if (typeof params.membershipType !== "undefined") {
+          target.membershipType = normalizePaidFree(params.membershipType);
+        }
 
         this.setStorage(CONFIG.STORAGE_KEYS.STUDENTS, students);
         return { success: true, message: "Student account updated successfully!" };
@@ -1113,6 +1229,7 @@ const MockBackend = {
           rollNumber: newRoll,
           classBatch: newBatch,
           emailPhone: email || phone,
+          membershipType: "Free",
           status: "Active",
           createdAt: new Date().toISOString()
         };
@@ -1154,7 +1271,7 @@ const MockBackend = {
         if (student.status !== "Active") return { success: false, error: "Your student account is deactivated. Please contact your instructor." };
 
         const token = "mock_student_token_" + Date.now();
-        const safeStudent = { ...student };
+        const safeStudent = { ...student, membershipType: normalizePaidFree(student.membershipType) };
         delete safeStudent.password;
 
         sessionStorage.setItem(CONFIG.STORAGE_KEYS.STUDENT_AUTH, token);
@@ -1256,9 +1373,15 @@ const MockBackend = {
         const { userId } = params;
         if (!userId) return { success: false, error: "Missing userId" };
 
-        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS).map(e => ({
+          ...e,
+          accessType: normalizePaidFree(e.accessType)
+        }));
         const questions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS);
         const responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
+        const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+        const studentRow = students.find(s => s.userId && s.userId.toLowerCase() === userId.toLowerCase());
+        const studentMembership = studentRow ? normalizePaidFree(studentRow.membershipType) : "Free";
 
         exams.forEach(ex => {
           ex.totalQuestions = questions.filter(q => q.examId === ex.examId).length;
@@ -1290,7 +1413,8 @@ const MockBackend = {
         return {
           success: true,
           exams: exams.filter(e => e.status === "Active"),
-          submissions: mySubmissions
+          submissions: mySubmissions,
+          membershipType: studentMembership
         };
       }
 
@@ -1303,6 +1427,7 @@ const MockBackend = {
         const responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
         
         exams.forEach(ex => {
+          ex.accessType = normalizePaidFree(ex.accessType);
           ex.totalQuestions = questions.filter(q => q.examId === ex.examId).length;
           ex.totalSubmissions = responses.filter(r => r.examId === ex.examId).length;
         });
@@ -1312,6 +1437,7 @@ const MockBackend = {
       
       case "createExam": {
         const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const accessType = normalizePaidFree(params.accessType);
         const newExam = {
           examId: params.examId || "EXAM-" + Math.random().toString(36).substr(2, 6).toUpperCase(),
           examName: params.examName || "Untitled Examination",
@@ -1320,6 +1446,7 @@ const MockBackend = {
           totalMarks: Number(params.totalMarks) || 100,
           marksPerQuestion: Number(params.marksPerQuestion) || 1,
           negativeMarking: Number(params.negativeMarking) || 0,
+          accessType: accessType,
           status: params.status || "Active",
           resultPublished: params.resultPublished === true || params.resultPublished === "Yes",
           showAnswerKey: params.showAnswerKey === true || params.showAnswerKey === "Yes",
@@ -1329,7 +1456,7 @@ const MockBackend = {
         };
         exams.unshift(newExam);
         this.setStorage(CONFIG.STORAGE_KEYS.EXAMS, exams);
-        return { success: true, examId: newExam.examId, message: "Exam created successfully!" };
+        return { success: true, examId: newExam.examId, message: `${accessType} exam created successfully!` };
       }
       
       case "saveQuestions": {
@@ -1373,6 +1500,15 @@ const MockBackend = {
         this.setStorage(CONFIG.STORAGE_KEYS.EXAMS, exams);
         return { success: true, message: `Exam status changed to ${params.status}` };
       }
+
+      case "updateExamAccess": {
+        const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
+        const target = exams.find(e => e.examId === params.examId);
+        if (!target) return { success: false, error: "Exam not found" };
+        target.accessType = normalizePaidFree(params.accessType);
+        this.setStorage(CONFIG.STORAGE_KEYS.EXAMS, exams);
+        return { success: true, accessType: target.accessType, message: `Exam category updated to ${target.accessType}!` };
+      }
       
       case "publishResults": {
         const exams = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS);
@@ -1413,6 +1549,21 @@ const MockBackend = {
         const target = exams.find(e => e.examId === params.examId);
         if (!target) return { success: false, error: "Examination not found." };
         if (target.status !== "Active") return { success: false, error: "This examination is currently inactive or closed." };
+
+        const accessType = normalizePaidFree(target.accessType);
+        if (accessType === "Paid") {
+          const students = this.getStorage(CONFIG.STORAGE_KEYS.STUDENTS);
+          const stu = params.userId ? students.find(s => s.userId.toLowerCase() === String(params.userId).trim().toLowerCase()) : null;
+          if (!stu || normalizePaidFree(stu.membershipType) !== "Paid") {
+            return {
+              success: false,
+              locked: true,
+              accessType: "Paid",
+              examName: target.examName,
+              error: `🔒 '${target.examName}' is a Paid Test available only for Paid students.`
+            };
+          }
+        }
         
         const allQuestions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS);
         const examQuestions = allQuestions.filter(q => q.examId === params.examId);
@@ -1763,6 +1914,7 @@ const StudentParser = {
     let rIdx = rawHeaders.findIndex(h => h.includes("roll") || h.includes("reg"));
     let cIdx = rawHeaders.findIndex(h => h.includes("class") || h.includes("batch"));
     let eIdx = rawHeaders.findIndex(h => h.includes("email") || h.includes("phone") || h.includes("contact"));
+    let mIdx = rawHeaders.findIndex(h => h.includes("member") || h.includes("plan") || h.includes("paid") || h.includes("type") || h.includes("category"));
     
     // Fallback indices
     if (uIdx === -1 && rows[0].length >= 3) {
@@ -1789,6 +1941,7 @@ const StudentParser = {
       const rollNumber = rIdx !== -1 && row[rIdx] ? String(row[rIdx]).trim() : userId;
       const classBatch = cIdx !== -1 && row[cIdx] ? String(row[cIdx]).trim() : "General";
       const emailPhone = eIdx !== -1 && row[eIdx] ? String(row[eIdx]).trim() : "";
+      const membershipType = mIdx !== -1 && row[mIdx] ? normalizePaidFree(row[mIdx]) : "Free";
       
       const rowErrors = [];
       if (!userId) rowErrors.push("User ID is missing");
@@ -1804,6 +1957,7 @@ const StudentParser = {
           rollNumber,
           classBatch,
           emailPhone,
+          membershipType,
           status: "Active"
         });
       }
@@ -1877,10 +2031,10 @@ function downloadSampleTemplate(format = "xlsx") {
 
 function downloadSampleStudentTemplate(format = "xlsx") {
   const sampleData = [
-    ["User ID", "Password", "Student Name", "Roll Number", "Class / Batch", "Email / Phone"],
-    ["STD101", "bir123", "Rahul Sharma", "BIR-2026-01", "Batch A - UPSC Foundation", "rahul@example.com"],
-    ["STD102", "bir123", "Priya Patel", "BIR-2026-02", "Batch A - UPSC Foundation", "priya@example.com"],
-    ["STD103", "bir123", "Amit Kumar", "BIR-2026-03", "Batch B - State PSC", "amit@example.com"]
+    ["User ID", "Password", "Student Name", "Roll Number", "Class / Batch", "Email / Phone", "Membership"],
+    ["STD101", "bir123", "Rahul Sharma", "BIR-2026-01", "Batch A - UPSC Foundation", "rahul@example.com", "Free"],
+    ["STD102", "bir123", "Priya Patel", "BIR-2026-02", "Batch A - UPSC Foundation", "priya@example.com", "Paid"],
+    ["STD103", "bir123", "Amit Kumar", "BIR-2026-03", "Batch B - State PSC", "amit@example.com", "Free"]
   ];
 
   if (format === "csv") {
@@ -1913,9 +2067,9 @@ function exportStudentsList(students, format = "xlsx") {
     return;
   }
 
-  const headers = ["User ID", "Password", "Student Name", "Roll Number", "Class / Batch", "Email / Phone", "Status", "Created At"];
+  const headers = ["User ID", "Password", "Student Name", "Roll Number", "Class / Batch", "Email / Phone", "Membership", "Status", "Created At"];
   const rows = students.map(s => [
-    s.userId, s.password, s.studentName, s.rollNumber || "N/A", s.classBatch || "General", s.emailPhone || "N/A", s.status || "Active", s.createdAt || ""
+    s.userId, s.password, s.studentName, s.rollNumber || "N/A", s.classBatch || "General", s.emailPhone || "N/A", normalizePaidFree(s.membershipType), s.status || "Active", s.createdAt || ""
   ]);
 
   const fullData = [headers, ...rows];
