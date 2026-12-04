@@ -91,6 +91,81 @@ function isSchemaColumnError(err, colName) {
   return msg.includes(colName.toLowerCase()) && (msg.includes("column") || msg.includes("schema"));
 }
 
+/**
+ * Computes standard competition rank (1, 1, 3...) and total participants for an exam.
+ */
+function computeExamRankStats(examSubmissions, targetSubmission) {
+  const list = examSubmissions || [];
+  const totalParticipants = list.length;
+  if (!targetSubmission || totalParticipants === 0) {
+    return { rank: null, totalParticipants };
+  }
+  const targetMarks = Number(targetSubmission.marksObtained ?? targetSubmission.marks_obtained ?? 0);
+  const higherCount = list.filter(s => Number(s.marksObtained ?? s.marks_obtained ?? 0) > targetMarks).length;
+  return {
+    rank: higherCount + 1,
+    totalParticipants
+  };
+}
+
+/**
+ * Shared Answer Key payload builder for both SupabaseBackend and MockBackend.
+ */
+function buildSubmittedAnswerKeyPayload({ exam, questions, submission, rankStats = {} }) {
+  const answers = submission.studentAnswers || {};
+  const marksPerQ = Number(exam.marksPerQuestion) || 1;
+  const negMark = Number(exam.negativeMarking) || 0;
+  const totalQ = questions.length;
+  const calcMaxMarks = totalQ > 0 ? Math.round(totalQ * marksPerQ * 100) / 100 : (Number(exam.totalMarks) || 100);
+  const marksObtained = submission.marksObtained ?? 0;
+  const percentage = submission.percentage ?? (calcMaxMarks > 0 ? Math.round((marksObtained / calcMaxMarks) * 10000) / 100 : 0);
+
+  const answerKey = questions.map((q, idx) => {
+    const rawChoice = answers[q.questionId];
+    const studentAnswer = rawChoice && String(rawChoice).trim() !== "" ? String(rawChoice).trim().toUpperCase() : "Not Attempted";
+    const correctAnswer = String(q.correctAnswer || "").trim().toUpperCase();
+    const isCorrect = studentAnswer !== "Not Attempted" && studentAnswer === correctAnswer;
+    const status = studentAnswer === "Not Attempted" ? "Not Attempted" : (isCorrect ? "Correct" : "Incorrect");
+    return {
+      index: idx + 1,
+      questionId: q.questionId,
+      question: q.question || "",
+      optionA: q.optionA || "",
+      optionB: q.optionB || "",
+      optionC: q.optionC || "",
+      optionD: q.optionD || "",
+      studentAnswer,
+      correctAnswer,
+      isCorrect,
+      status
+    };
+  });
+
+  return {
+    success: true,
+    submissionId: submission.submissionId,
+    examId: exam.examId,
+    examName: exam.examName || "Examination",
+    subject: exam.subject || "General",
+    studentName: submission.studentName || "Candidate",
+    userId: submission.userId || "",
+    rollNumber: submission.rollNumber || submission.userId || "N/A",
+    submissionDate: submission.submissionDate || "",
+    marksPerQuestion: marksPerQ,
+    negativeMarking: negMark,
+    marksObtained,
+    totalMarks: calcMaxMarks,
+    percentage,
+    correctAnswers: submission.correctAnswers ?? 0,
+    incorrectAnswers: submission.incorrectAnswers ?? 0,
+    unanswered: submission.unanswered ?? 0,
+    totalQuestions: totalQ,
+    rank: rankStats.rank ?? null,
+    totalParticipants: rankStats.totalParticipants ?? null,
+    answerKey
+  };
+}
+
 let supabaseClient = null;
 function getSupabase() {
   if (!supabaseClient && typeof supabase !== "undefined" && CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY) {
@@ -558,6 +633,12 @@ const SupabaseBackend = {
         const qCounts = {};
         (questions || []).forEach(q => { qCounts[q.exam_id] = (qCounts[q.exam_id] || 0) + 1; });
 
+        const subsByExam = {};
+        (allSubs || []).forEach(s => {
+          if (!subsByExam[s.exam_id]) subsByExam[s.exam_id] = [];
+          subsByExam[s.exam_id].push(s);
+        });
+
         const activeExams = (allExams || [])
           .filter(e => e.status === "Active")
           .map(e => ({
@@ -574,7 +655,8 @@ const SupabaseBackend = {
             showAnswerKey: typeof e.show_answer_key !== "undefined" ? !!e.show_answer_key : true,
             startTime: e.start_time || "",
             endTime: e.end_time || "",
-            totalQuestions: qCounts[e.exam_id] || 0
+            totalQuestions: qCounts[e.exam_id] || 0,
+            totalParticipants: (subsByExam[e.exam_id] || []).length
           }));
 
         const mySubmissions = (submissions || []).map(s => {
@@ -587,6 +669,7 @@ const SupabaseBackend = {
           const percentage = s.percentage !== null && typeof s.percentage !== "undefined"
             ? Number(s.percentage)
             : (totalMarks > 0 ? Math.round((marksObtained / totalMarks) * 10000) / 100 : 0);
+          const { rank, totalParticipants } = computeExamRankStats(subsByExam[s.exam_id] || [], s);
           return {
             submissionId: s.submission_id,
             examId: s.exam_id,
@@ -600,6 +683,8 @@ const SupabaseBackend = {
             marksObtained,
             totalMarks,
             percentage,
+            rank,
+            totalParticipants,
             resultPublished: isPub,
             showAnswerKey: !!matchedExam.show_answer_key
           };
@@ -734,6 +819,9 @@ const SupabaseBackend = {
 
         if (insErr) throw insErr;
 
+        const { data: examSubsAfter } = await client.from("submissions").select("submission_id, marks_obtained").eq("exam_id", examId);
+        const { rank, totalParticipants } = computeExamRankStats(examSubsAfter || [{ marks_obtained: marksObtained }], { marks_obtained: marksObtained });
+
         return {
           success: true,
           submissionId,
@@ -747,6 +835,8 @@ const SupabaseBackend = {
           marksObtained,
           totalMarks: Math.round(maxMarks * 100) / 100,
           percentage,
+          rank,
+          totalParticipants,
           resultPublished: !!exam?.result_published,
           message: "Your examination has been submitted successfully."
         };
@@ -836,6 +926,7 @@ const SupabaseBackend = {
           const totalQ = (matched.correct_answers || 0) + (matched.incorrect_answers || 0) + (matched.unanswered || 0);
           const marksPerQ = Number(exam.marks_per_question) || 1;
           const totalMarks = totalQ > 0 ? Math.round(totalQ * marksPerQ * 100) / 100 : (Number(exam.total_marks) || 100);
+          const { rank, totalParticipants } = computeExamRankStats(subs, matched);
           return {
           success: true,
           published: true,
@@ -853,12 +944,87 @@ const SupabaseBackend = {
           marksObtained: matched.marks_obtained || 0,
           totalMarks,
           percentage: matched.percentage || 0,
+          rank,
+          totalParticipants,
           status: matched.status || "Evaluated",
           examName: exam.exam_name,
           subject: exam.subject,
           showAnswerKey: !!exam.show_answer_key,
           questionsDetail
         };
+      }
+
+      case "getSubmittedAnswerKey": {
+        const { examId, userId, submissionId } = params;
+        if (!examId) return { success: false, error: "Examination ID is required." };
+
+        const uid = String(userId || "").trim().toLowerCase();
+        const subId = String(submissionId || "").trim().toLowerCase();
+        if (!uid && !subId) {
+          return { success: false, error: "Student verification required to view answer key." };
+        }
+
+        const { data: allSubs, error: subErr } = await client.from("submissions").select("*").eq("exam_id", examId);
+        if (subErr) throw subErr;
+
+        let stuRoll = "";
+        if (uid) {
+          const { data: studentRow } = await client.from("students").select("roll_number").ilike("user_id", uid).maybeSingle();
+          stuRoll = String(studentRow?.roll_number || "").trim().toLowerCase();
+        }
+
+        const matched = (allSubs || []).find(s =>
+          (subId && String(s.submission_id || "").trim().toLowerCase() === subId) ||
+          (uid && String(s.user_id || "").trim().toLowerCase() === uid) ||
+          (uid && String(s.roll_number || "").trim().toLowerCase() === uid) ||
+          (stuRoll && String(s.roll_number || "").trim().toLowerCase() === stuRoll)
+        );
+
+        if (!matched) {
+          return { success: false, error: "Answer key is only available after you submit this examination." };
+        }
+
+        const { data: exam, error: exErr } = await client.from("examinations").select("*").eq("exam_id", examId).single();
+        if (exErr || !exam) return { success: false, error: "Examination not found." };
+
+        const { data: questions, error: qErr } = await client.from("questions").select("*").eq("exam_id", examId);
+        if (qErr || !questions || !questions.length) {
+          return { success: false, error: "No questions found for this examination." };
+        }
+
+        return buildSubmittedAnswerKeyPayload({
+          exam: {
+            examId: exam.exam_id,
+            examName: exam.exam_name,
+            subject: exam.subject,
+            totalMarks: Number(exam.total_marks) || 100,
+            marksPerQuestion: Number(exam.marks_per_question) || 1,
+            negativeMarking: Number(exam.negative_marking) || 0
+          },
+          questions: questions.map(q => ({
+            questionId: q.question_id,
+            question: q.question,
+            optionA: q.option_a,
+            optionB: q.option_b,
+            optionC: q.option_c,
+            optionD: q.option_d,
+            correctAnswer: q.correct_answer
+          })),
+          submission: {
+            submissionId: matched.submission_id,
+            studentName: matched.student_name,
+            userId: matched.user_id,
+            rollNumber: matched.roll_number,
+            submissionDate: matched.submission_date ? new Date(matched.submission_date).toLocaleString() : "",
+            studentAnswers: matched.student_answers || {},
+            correctAnswers: matched.correct_answers || 0,
+            incorrectAnswers: matched.incorrect_answers || 0,
+            unanswered: matched.unanswered || 0,
+            marksObtained: matched.marks_obtained ?? 0,
+            percentage: matched.percentage ?? 0
+          },
+          rankStats: computeExamRankStats(allSubs, matched)
+        });
       }
 
       default:
@@ -1420,8 +1586,15 @@ const MockBackend = {
         const studentRow = students.find(s => s.userId && s.userId.toLowerCase() === userId.toLowerCase());
         const studentMembership = studentRow ? normalizePaidFree(studentRow.membershipType) : "Free";
 
+        const subsByExam = {};
+        responses.forEach(r => {
+          if (!subsByExam[r.examId]) subsByExam[r.examId] = [];
+          subsByExam[r.examId].push(r);
+        });
+
         exams.forEach(ex => {
           ex.totalQuestions = questions.filter(q => q.examId === ex.examId).length;
+          ex.totalParticipants = (subsByExam[ex.examId] || []).length;
         });
 
         const mySubmissions = responses
@@ -1434,6 +1607,7 @@ const MockBackend = {
             const totalMarks = totalQ > 0 ? Math.round(totalQ * marksPerQ * 100) / 100 : (Number(ex.totalMarks) || 100);
             const marksObtained = r.marksObtained ?? 0;
             const percentage = r.percentage ?? (totalMarks > 0 ? Math.round((marksObtained / totalMarks) * 10000) / 100 : 0);
+            const { rank, totalParticipants } = computeExamRankStats(subsByExam[r.examId] || [], r);
             return {
               submissionId: r.submissionId,
               examId: r.examId,
@@ -1447,6 +1621,8 @@ const MockBackend = {
               marksObtained,
               totalMarks,
               percentage,
+              rank,
+              totalParticipants,
               resultPublished: !!ex.resultPublished,
               showAnswerKey: !!ex.showAnswerKey
             };
@@ -1704,6 +1880,7 @@ const MockBackend = {
         
         responses.push(record);
         this.setStorage(CONFIG.STORAGE_KEYS.RESPONSES, responses);
+        const { rank, totalParticipants } = computeExamRankStats(responses.filter(r => r.examId === examId), record);
         
         return {
           success: true,
@@ -1718,6 +1895,8 @@ const MockBackend = {
           marksObtained,
           totalMarks: maxMarks,
           percentage,
+          rank,
+          totalParticipants,
           resultPublished: !!exam.resultPublished,
           message: "Your examination has been submitted successfully."
         };
@@ -1768,6 +1947,9 @@ const MockBackend = {
           };
         }
         
+        const examSubs = responses.filter(r => r.examId === examId);
+        const { rank, totalParticipants } = computeExamRankStats(examSubs, record);
+
         const result = {
           success: true,
           published: true,
@@ -1787,6 +1969,8 @@ const MockBackend = {
           marksObtained: record.marksObtained,
           totalMarks: exam.totalMarks,
           percentage: record.percentage,
+          rank,
+          totalParticipants,
           status: "Evaluated",
           showAnswerKey: exam.showAnswerKey
         };
@@ -1810,6 +1994,43 @@ const MockBackend = {
         }
         
         return result;
+      }
+
+      case "getSubmittedAnswerKey": {
+        const { examId, userId, submissionId } = params;
+        if (!examId) return { success: false, error: "Examination ID is required." };
+
+        const uid = String(userId || "").trim().toLowerCase();
+        const subId = String(submissionId || "").trim().toLowerCase();
+        if (!uid && !subId) {
+          return { success: false, error: "Student verification required to view answer key." };
+        }
+
+        const responses = this.getStorage(CONFIG.STORAGE_KEYS.RESPONSES);
+        const matched = responses.find(r =>
+          r.examId === examId && (
+            (subId && String(r.submissionId || "").trim().toLowerCase() === subId) ||
+            (uid && String(r.userId || "").trim().toLowerCase() === uid) ||
+            (uid && String(r.rollNumber || "").trim().toLowerCase() === uid)
+          )
+        );
+
+        if (!matched) {
+          return { success: false, error: "Answer key is only available after you submit this examination." };
+        }
+
+        const exam = this.getStorage(CONFIG.STORAGE_KEYS.EXAMS).find(e => e.examId === examId);
+        if (!exam) return { success: false, error: "Examination not found." };
+
+        const questions = this.getStorage(CONFIG.STORAGE_KEYS.QUESTIONS).filter(q => q.examId === examId);
+        if (!questions.length) return { success: false, error: "No questions found for this examination." };
+
+        return buildSubmittedAnswerKeyPayload({
+          exam,
+          questions,
+          submission: matched,
+          rankStats: computeExamRankStats(responses.filter(r => r.examId === examId), matched)
+        });
       }
       
       default:
@@ -2216,4 +2437,172 @@ function exportSubmissions(submissions, examName, format = "xlsx") {
   }
   
   showToast(`Results exported as ${format.toUpperCase()} successfully!`, "success");
+}
+
+function formatAnswerKeyTextWithBreaks(text) {
+  return escapeHtml(text).replace(/\r?\n/g, "<br>");
+}
+
+function buildAnswerKeyHtml(data) {
+  const questionsHtml = (data.answerKey || []).map(item => {
+    const badgeColor = item.status === "Correct"
+      ? { bg: "#dcfce7", border: "#86efac", text: "#166534", label: "✓ Correct" }
+      : item.status === "Incorrect"
+        ? { bg: "#fee2e2", border: "#fca5a5", text: "#991b1b", label: "✗ Incorrect" }
+        : { bg: "#f1f5f9", border: "#cbd5e1", text: "#475569", label: "— Not Attempted" };
+
+    const opts = [
+      { key: "A", text: item.optionA },
+      { key: "B", text: item.optionB },
+      { key: "C", text: item.optionC },
+      { key: "D", text: item.optionD }
+    ];
+
+    const optsHtml = opts.map(o => {
+      const isRight = item.correctAnswer === o.key;
+      const isPicked = item.studentAnswer === o.key;
+      let bg = "#ffffff";
+      let border = "#e2e8f0";
+      let tag = "";
+      if (isRight) {
+        bg = "#ecfdf5";
+        border = "#10b981";
+        tag = ` <strong style="color:#047857; font-size:0.8rem;">[✓ Correct Answer]</strong>`;
+      } else if (isPicked && !isRight) {
+        bg = "#fef2f2";
+        border = "#ef4444";
+        tag = ` <strong style="color:#b91c1c; font-size:0.8rem;">[✗ Your Answer]</strong>`;
+      }
+      if (isRight && isPicked) {
+        tag = ` <strong style="color:#047857; font-size:0.8rem;">[✓ Correct &amp; Your Answer]</strong>`;
+      }
+      return `
+        <div style="padding:7px 10px; margin-bottom:6px; border:1px solid ${border}; background:${bg}; border-radius:6px; font-size:0.9rem; line-height:1.45; color:#0f172a;">
+          <strong>(${o.key})</strong> ${formatAnswerKeyTextWithBreaks(o.text)}${tag}
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <div style="border:1px solid #cbd5e1; border-radius:8px; padding:12px 14px; margin-bottom:12px; background:#ffffff;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; border-bottom:1px solid #f1f5f9; padding-bottom:6px;">
+          <strong style="font-size:0.95rem; color:#1e3a8a;">Question ${item.index}</strong>
+          <span style="padding:2px 10px; border-radius:999px; font-size:0.78rem; font-weight:700; background:${badgeColor.bg}; border:1px solid ${badgeColor.border}; color:${badgeColor.text};">
+            ${badgeColor.label}
+          </span>
+        </div>
+        <div style="font-size:0.95rem; font-weight:600; color:#0f172a; line-height:1.5; margin-bottom:10px;">
+          ${formatAnswerKeyTextWithBreaks(item.question)}
+        </div>
+        <div>${optsHtml}</div>
+        <div style="margin-top:6px; font-size:0.82rem; color:#475569; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+          <span>Your Answer: <strong>${item.studentAnswer === "Not Attempted" ? "Not Attempted" : "Option " + escapeHtml(item.studentAnswer)}</strong></span>
+          <span>Correct Answer: <strong style="color:#047857;">Option ${escapeHtml(item.correctAnswer)}</strong></span>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  return `
+    <div>
+      <div style="border-bottom:2px solid #1e3a8a; padding-bottom:10px; margin-bottom:12px;">
+        <div style="font-size:0.75rem; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#2563eb; margin-bottom:4px;">
+          Official Answer Key
+        </div>
+        <h3 style="margin:0 0 4px 0; font-size:1.2rem; color:#0f172a;">${escapeHtml(data.examName)}</h3>
+        <div style="font-size:0.85rem; color:#475569;">
+          Subject: <strong>${escapeHtml(data.subject)}</strong> &nbsp;|&nbsp;
+          Exam ID: <strong>${escapeHtml(data.examId)}</strong> &nbsp;|&nbsp;
+          Scoring: <strong>+${data.marksPerQuestion} / -${data.negativeMarking}</strong>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:8px; margin-bottom:12px; font-size:0.85rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px;">
+        <div>Candidate: <strong>${escapeHtml(data.studentName)}</strong></div>
+        <div>User ID / Roll: <strong>${escapeHtml(data.userId || data.rollNumber)}</strong></div>
+        <div>Reference ID: <strong>${escapeHtml(data.submissionId)}</strong></div>
+        <div>Submitted: <strong>${escapeHtml(data.submissionDate)}</strong></div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(115px, 1fr)); gap:8px; margin-bottom:14px; text-align:center;">
+        <div style="padding:8px; border:1px solid #bfdbfe; background:#eff6ff; border-radius:6px;">
+          <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#1e40af;">Obtained Marks</div>
+          <div style="font-size:1rem; font-weight:800; color:#0f172a;">${data.marksObtained} / ${data.totalMarks}</div>
+        </div>
+        <div style="padding:8px; border:1px solid #a7f3d0; background:#ecfdf5; border-radius:6px;">
+          <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#065f46;">Percentage</div>
+          <div style="font-size:1rem; font-weight:800; color:#059669;">${data.percentage}%</div>
+        </div>
+        <div style="padding:8px; border:1px solid #ddd6fe; background:#f5f3ff; border-radius:6px;">
+          <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#5b21b6;">Your Rank</div>
+          <div style="font-size:1rem; font-weight:800; color:#4c1d95;">${data.rank ? `#${data.rank} / ${data.totalParticipants}` : '--'}</div>
+        </div>
+        <div style="padding:8px; border:1px solid #bbf7d0; background:#f0fdf4; border-radius:6px;">
+          <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#166534;">Correct</div>
+          <div style="font-size:1rem; font-weight:800; color:#16a34a;">${data.correctAnswers}</div>
+        </div>
+        <div style="padding:8px; border:1px solid #fecaca; background:#fef2f2; border-radius:6px;">
+          <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#991b1b;">Incorrect / Not Attempted</div>
+          <div style="font-size:1rem; font-weight:800; color:#dc2626;">${data.incorrectAnswers} / ${data.unanswered}</div>
+        </div>
+      </div>
+
+      ${questionsHtml}
+    </div>
+  `;
+}
+
+function ensureAnswerKeyModal() {
+  let modal = document.getElementById("sharedAnswerKeyModal");
+  if (modal) return modal;
+
+  modal = document.createElement("div");
+  modal.className = "modal-backdrop";
+  modal.id = "sharedAnswerKeyModal";
+  modal.innerHTML = `
+    <div class="modal-content" style="max-width: 820px; width: 94%; max-height: 88vh; display: flex; flex-direction: column;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1px solid var(--border-color); padding-bottom:10px; margin-bottom:12px;">
+        <h3 style="margin:0; color:var(--primary-navy); font-size:1.15rem;">📋 Examination Answer Key</h3>
+        <button type="button" class="btn btn-outline btn-sm" onclick="hideModal('sharedAnswerKeyModal')">✕ Close</button>
+      </div>
+      <div id="sharedAnswerKeyModalBody" style="overflow-y:auto; padding-right:4px; flex:1;"></div>
+    </div>
+  `;
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) hideModal("sharedAnswerKeyModal");
+  });
+  document.body.appendChild(modal);
+  return modal;
+}
+
+async function viewAnswerKey(examId, userId, submissionId = "", triggerBtn = null) {
+  const originalText = triggerBtn ? triggerBtn.innerText : "";
+  if (triggerBtn) {
+    triggerBtn.disabled = true;
+    triggerBtn.innerText = "Loading...";
+  }
+
+  try {
+    const res = await apiCall("getSubmittedAnswerKey", { examId, userId, submissionId });
+    if (!res.success) {
+      showToast(res.error || "Unable to load answer key.", "danger", 5000);
+      return;
+    }
+
+    ensureAnswerKeyModal();
+    const bodyEl = document.getElementById("sharedAnswerKeyModalBody");
+    if (bodyEl) {
+      bodyEl.innerHTML = buildAnswerKeyHtml(res);
+      bodyEl.scrollTop = 0;
+    }
+    showModal("sharedAnswerKeyModal");
+  } catch (err) {
+    console.error("Answer key view error:", err);
+    showToast("Failed to load Answer Key: " + err.message, "danger", 5000);
+  } finally {
+    if (triggerBtn) {
+      triggerBtn.disabled = false;
+      triggerBtn.innerText = originalText;
+    }
+  }
 }

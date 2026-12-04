@@ -115,6 +115,11 @@
           <div class="score-box-val" id="cardPercentage">0%</div>
         </div>
 
+        <div class="score-box" style="background:#f5f3ff; border-color:#ddd6fe;">
+          <div class="score-box-title" style="color:#5b21b6;">Rank</div>
+          <div class="score-box-val" style="color:#4c1d95;"><span id="cardRank">--</span> <span style="font-size:0.95rem; font-weight:600; color:var(--text-muted);">/ <span id="cardParticipants">--</span></span></div>
+        </div>
+
         <div class="score-box correct">
           <div class="score-box-title">Correct Answers</div>
           <div class="score-box-val" id="cardCorrect">0</div>
@@ -155,7 +160,10 @@
       <!-- Scorecard Actions (No Print) -->
       <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:2.5rem; border-top:1px solid var(--border-color); padding-top:1.5rem;">
         <button class="btn btn-outline" onclick="resetSearch()">← Check Another Result</button>
-        <button class="btn btn-primary" onclick="window.print()">🖨️ Print / Save as PDF</button>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-success" onclick="viewScorecardAnswerKey(this)">👁️ View Answer Key</button>
+          <button class="btn btn-primary" onclick="window.print()">🖨️ Print / Save as PDF</button>
+        </div>
       </div>
 
     </div>
@@ -173,10 +181,11 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=2.9"></script>
-  <script src="script.js?v=2.9"></script>
+  <script src="config.js?v=3.3"></script>
+  <script src="script.js?v=3.3"></script>
   <script>
     let availableExams = [];
+    let lastLoadedScorecard = null;
 
     async function initResultsPage() {
       try {
@@ -258,6 +267,7 @@
     }
 
     function renderScorecard(data) {
+      lastLoadedScorecard = data;
       document.getElementById("searchResultCard").style.display = "none";
       document.getElementById("unpublishedNoticeCard").style.display = "none";
       document.getElementById("scorecardCard").style.display = "block";
@@ -274,6 +284,8 @@
       document.getElementById("cardMarks").innerText = data.marksObtained;
       document.getElementById("cardTotalMarks").innerText = data.totalMarks;
       document.getElementById("cardPercentage").innerText = `${data.percentage}%`;
+      document.getElementById("cardRank").innerText = data.rank ? `#${data.rank}` : '--';
+      document.getElementById("cardParticipants").innerText = data.totalParticipants ?? '--';
       document.getElementById("cardCorrect").innerText = data.correctAnswers;
       document.getElementById("cardIncorrect").innerText = data.incorrectAnswers;
       document.getElementById("cardUnanswered").innerText = data.unanswered;
@@ -289,17 +301,21 @@
           let badgeText = "Incorrect";
           if (q.studentAnswer === "Not Attempted") {
             badgeClass = "badge-warning";
-            badgeText = "Skipped";
+            badgeText = "Not Attempted";
           } else if (q.isCorrect) {
             badgeClass = "badge-success";
             badgeText = "Correct";
           }
 
+          const choiceDisplay = q.studentAnswer === "Not Attempted"
+            ? `<span style="color:var(--text-muted); font-weight:600;">Not Attempted</span>`
+            : `<strong>Option ${escapeHtml(q.studentAnswer)}</strong>`;
+
           return `
             <tr>
               <td><strong>${idx + 1}</strong></td>
               <td>${escapeHtml(q.question)}</td>
-              <td><strong>Option ${escapeHtml(q.studentAnswer)}</strong></td>
+              <td>${choiceDisplay}</td>
               <td><span class="badge badge-success">Option ${escapeHtml(q.correctAnswer)}</span></td>
               <td><span class="badge ${badgeClass}">${badgeText}</span></td>
             </tr>
@@ -310,6 +326,19 @@
       }
 
       showToast("Result scorecard loaded successfully!", "success");
+    }
+
+    function viewScorecardAnswerKey(btn) {
+      if (!lastLoadedScorecard) {
+        showToast("Please view a scorecard first.", "warning");
+        return;
+      }
+      viewAnswerKey(
+        lastLoadedScorecard.examId,
+        lastLoadedScorecard.userId || lastLoadedScorecard.rollNumber || "",
+        lastLoadedScorecard.submissionId || "",
+        btn
+      );
     }
 
     function resetSearch() {

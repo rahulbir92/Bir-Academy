@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,6 +12,7 @@
   <!-- EmailJS SDK for Free Real Email OTP Delivery -->
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
 </head>
+
 <body style="background-color: #f1f5f9;">
 
   <!-- NAVIGATION BAR (STUDENT PORTAL) -->
@@ -28,7 +30,8 @@
           <div style="font-weight:700;" id="navStudentName">Student Name</div>
           <div style="font-size:0.75rem; color:#93c5fd;" id="navStudentMeta">ID: -- | Batch: --</div>
         </div>
-        <button class="btn btn-danger btn-sm" id="btnStudentLogout" style="display:none;" onclick="studentLogout()">Log Out</button>
+        <button class="btn btn-danger btn-sm" id="btnStudentLogout" style="display:none;" onclick="studentLogout()">Log
+          Out</button>
       </div>
     </div>
   </header>
@@ -37,19 +40,27 @@
        SECTION 1: STUDENT LOGIN & REGISTRATION SCREEN (EMAIL OTP)
        ========================================== -->
   <div id="studentLoginSection" class="container container-narrow" style="padding-top: 3.5rem; padding-bottom: 5rem;">
-    <div class="card" style="max-width: 480px; margin: 0 auto; box-shadow: var(--shadow-xl); border-top: 5px solid var(--accent-green);">
+    <div class="card"
+      style="max-width: 480px; margin: 0 auto; box-shadow: var(--shadow-xl); border-top: 5px solid var(--accent-green);">
       <div style="text-align: center; margin-bottom: 1.5rem;">
         <div class="brand-logo" style="margin: 0 auto 0.75rem; width: 56px; height: 56px; font-size: 1.6rem;">B</div>
-        <h2 style="color:var(--primary-navy); font-size: 1.45rem; font-weight:800;" id="authCardHeaderTitle">Student Authentication</h2>
-        <p style="color:var(--text-muted); font-size: 0.9rem;" id="authCardHeaderSubtitle">Bir Academy for Competitive Examination</p>
+        <h2 style="color:var(--primary-navy); font-size: 1.45rem; font-weight:800;" id="authCardHeaderTitle">Student
+          Authentication</h2>
+        <p style="color:var(--text-muted); font-size: 0.9rem;" id="authCardHeaderSubtitle">Bir Academy for Competitive
+          Examination</p>
       </div>
 
       <!-- Mode Switch Tabs: Login vs Register -->
-      <div style="display:flex; background:var(--bg-muted); padding:4px; border-radius:var(--radius-md); margin-bottom:1.5rem;">
-        <button type="button" id="tabModeLogin" class="btn btn-sm" style="flex:1; border-radius:var(--radius-sm); font-weight:700; background:var(--primary-navy); color:#ffffff; box-shadow:var(--shadow-sm);" onclick="switchAuthMode('login')">
+      <div
+        style="display:flex; background:var(--bg-muted); padding:4px; border-radius:var(--radius-md); margin-bottom:1.5rem;">
+        <button type="button" id="tabModeLogin" class="btn btn-sm"
+          style="flex:1; border-radius:var(--radius-sm); font-weight:700; background:var(--primary-navy); color:#ffffff; box-shadow:var(--shadow-sm);"
+          onclick="switchAuthMode('login')">
           🔑 Student Login
         </button>
-        <button type="button" id="tabModeRegister" class="btn btn-sm" style="flex:1; border-radius:var(--radius-sm); font-weight:600; background:transparent; color:var(--text-muted);" onclick="switchAuthMode('register')">
+        <button type="button" id="tabModeRegister" class="btn btn-sm"
+          style="flex:1; border-radius:var(--radius-sm); font-weight:600; background:transparent; color:var(--text-muted);"
+          onclick="switchAuthMode('register')">
           📝 New Registration
         </button>
       </div>
@@ -58,27 +69,35 @@
       <div id="viewStudentLogin">
         <form onsubmit="handleStudentLogin(event)">
           <div class="form-group">
-            <label class="form-label" for="loginUserId">User ID, Registered Email, or Mobile <span class="required">*</span></label>
-            <input type="text" id="loginUserId" class="form-control" placeholder="Enter User ID (e.g. STD101) or Email address" required autofocus>
+            <label class="form-label" for="loginUserId">User ID, Registered Email, or Mobile <span
+                class="required">*</span></label>
+            <input type="text" id="loginUserId" class="form-control"
+              placeholder="Enter User ID (e.g. STD101) or Email address" required autofocus>
           </div>
 
           <div class="form-group">
             <label class="form-label" for="loginPassword">Password <span class="required">*</span></label>
-            <input type="password" id="loginPassword" class="form-control" placeholder="Enter your account password" required>
+            <input type="password" id="loginPassword" class="form-control" placeholder="Enter your account password"
+              required>
           </div>
 
-          <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius-sm); padding: 10px; margin-bottom: 1.25rem; font-size: 0.8rem; color: #1e3a8a;">
-            <strong>Demo Accounts:</strong> <code>STD101</code> / <code>bir123</code> &bull; <code>STD102</code> / <code>bir123</code>
+          <div
+            style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius-sm); padding: 10px; margin-bottom: 1.25rem; font-size: 0.8rem; color: #1e3a8a;">
+            <strong>Demo Accounts:</strong> <code>STD101</code> / <code>bir123</code> &bull; <code>STD102</code> /
+            <code>bir123</code>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnStudentLoginSubmit" style="font-size:1.05rem; padding:0.9rem; font-weight:700; box-shadow:0 4px 14px rgba(15, 43, 92, 0.3);">
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnStudentLoginSubmit"
+            style="font-size:1.05rem; padding:0.9rem; font-weight:700; box-shadow:0 4px 14px rgba(15, 43, 92, 0.3);">
             Log In &amp; Access Portal &rarr;
           </button>
         </form>
 
-        <div style="text-align:center; margin-top:1.5rem; font-size:0.9rem; border-top:1px dashed var(--border-color); padding-top:1.25rem;">
+        <div
+          style="text-align:center; margin-top:1.5rem; font-size:0.9rem; border-top:1px dashed var(--border-color); padding-top:1.25rem;">
           <span>New candidate at Bir Academy?</span><br>
-          <button type="button" class="btn btn-link btn-sm" onclick="switchAuthMode('register')" style="font-weight:700; color:var(--accent-green); font-size:0.95rem; margin-top:4px;">
+          <button type="button" class="btn btn-link btn-sm" onclick="switchAuthMode('register')"
+            style="font-weight:700; color:var(--accent-green); font-size:0.95rem; margin-top:4px;">
             📝 Click here to Register via Mobile OTP &rarr;
           </button>
         </div>
@@ -93,7 +112,8 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="regClassBatch">Class / Examination Batch <span class="required">*</span></label>
+            <label class="form-label" for="regClassBatch">Class / Examination Batch <span
+                class="required">*</span></label>
             <select id="regClassBatch" class="form-select">
               <option value="Batch A - UPSC Foundation">Batch A - UPSC Foundation</option>
               <option value="Batch B - State PSC">Batch B - State PSC</option>
@@ -104,25 +124,30 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="regEmail">Email Address (For Verification OTP) <span class="required">*</span></label>
-            <input type="email" id="regEmail" class="form-control" placeholder="name@example.com" style="font-size:1.05rem; font-weight:600;">
+            <label class="form-label" for="regEmail">Email Address (For Verification OTP) <span
+                class="required">*</span></label>
+            <input type="email" id="regEmail" class="form-control" placeholder="name@example.com"
+              style="font-size:1.05rem; font-weight:600;">
             <div class="form-help">A 6-digit verification code will be sent to this email address.</div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="regPhone">Mobile Number <span style="font-size:0.75rem; color:var(--text-muted);">(Optional)</span></label>
+              <label class="form-label" for="regPhone">Mobile Number <span
+                  style="font-size:0.75rem; color:var(--text-muted);">(Optional)</span></label>
               <input type="tel" id="regPhone" class="form-control" placeholder="10-digit mobile" maxlength="10">
             </div>
             <div class="form-group">
-              <label class="form-label" for="regRollNumber">Roll Number / Student ID <span style="font-size:0.75rem; color:var(--text-muted);">(Optional)</span></label>
+              <label class="form-label" for="regRollNumber">Roll Number / Student ID <span
+                  style="font-size:0.75rem; color:var(--text-muted);">(Optional)</span></label>
               <input type="text" id="regRollNumber" class="form-control" placeholder="e.g. BIR-2026-01">
             </div>
           </div>
 
           <div class="form-group">
             <label class="form-label" for="regPassword">Create Login Password <span class="required">*</span></label>
-            <input type="password" id="regPassword" class="form-control" placeholder="Enter password (min 5 characters)">
+            <input type="password" id="regPassword" class="form-control"
+              placeholder="Enter password (min 5 characters)">
             <div class="form-help">You will use this password to log in for future tests.</div>
           </div>
 
@@ -132,16 +157,22 @@
           </div>
 
           <!-- Real-Time Error / Feedback Status Box -->
-          <div id="otpStatusNotice" style="display:none; margin-bottom:1.25rem; padding:0.85rem; border-radius:var(--radius-sm); font-size:0.88rem; line-height:1.45;"></div>
+          <div id="otpStatusNotice"
+            style="display:none; margin-bottom:1.25rem; padding:0.85rem; border-radius:var(--radius-sm); font-size:0.88rem; line-height:1.45;">
+          </div>
 
-          <button type="button" class="btn btn-success btn-block btn-lg" id="btnSendOtp" onclick="handleSendEmailOtp(event)" style="font-size:1.05rem; padding:0.9rem; font-weight:700; box-shadow:0 4px 12px rgba(5, 150, 105, 0.3); cursor:pointer;">
+          <button type="button" class="btn btn-success btn-block btn-lg" id="btnSendOtp"
+            onclick="handleSendEmailOtp(event)"
+            style="font-size:1.05rem; padding:0.9rem; font-weight:700; box-shadow:0 4px 12px rgba(5, 150, 105, 0.3); cursor:pointer;">
             Send Verification Code to Email 📧
           </button>
         </form>
 
-        <div style="text-align:center; margin-top:1.5rem; font-size:0.9rem; border-top:1px dashed var(--border-color); padding-top:1.25rem;">
+        <div
+          style="text-align:center; margin-top:1.5rem; font-size:0.9rem; border-top:1px dashed var(--border-color); padding-top:1.25rem;">
           <span>Already registered?</span><br>
-          <button type="button" class="btn btn-link btn-sm" onclick="switchAuthMode('login')" style="font-weight:700; color:var(--primary-navy); font-size:0.95rem; margin-top:4px;">
+          <button type="button" class="btn btn-link btn-sm" onclick="switchAuthMode('login')"
+            style="font-weight:700; color:var(--primary-navy); font-size:0.95rem; margin-top:4px;">
             🔑 Log In with User ID / Email &amp; Password &rarr;
           </button>
         </div>
@@ -149,38 +180,48 @@
 
       <!-- VIEW 3: OTP VERIFICATION (STEP 2: ENTER 6-DIGIT EMAIL CODE) -->
       <div id="viewPhoneStep2" style="display:none;">
-        <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:var(--radius-md); padding:1rem; margin-bottom:1.25rem; text-align:center;">
+        <div
+          style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:var(--radius-md); padding:1rem; margin-bottom:1.25rem; text-align:center;">
           <div style="font-size:0.85rem; color:#065f46; margin-bottom:4px;">
             Verification code sent to your email:
           </div>
           <div style="font-weight:800; font-size:1.15rem; color:#047857; margin-bottom:6px;">
             📧 <span id="dispOtpTargetPhone">--</span>
           </div>
-          <button type="button" class="btn btn-link btn-sm" onclick="backToPhoneStep()" style="font-size:0.75rem; color:#059669; padding:0; text-decoration:underline;">
+          <button type="button" class="btn btn-link btn-sm" onclick="backToPhoneStep()"
+            style="font-size:0.75rem; color:#059669; padding:0; text-decoration:underline;">
             ✏️ Change Email / Details
           </button>
         </div>
 
         <form onsubmit="handleVerifyEmailOtp(event); return false;">
           <div class="form-group" style="text-align:center;">
-            <label class="form-label" for="inputVerifyOtpCode">Enter 6-Digit Email OTP <span class="required">*</span></label>
-            <input type="text" id="inputVerifyOtpCode" class="form-control" placeholder="••••••" maxlength="6" pattern="[0-9]{6}" required autofocus style="text-align:center; font-size:1.9rem; letter-spacing:12px; font-weight:800; font-family:monospace; padding:0.6rem; max-width:280px; margin:0 auto;">
+            <label class="form-label" for="inputVerifyOtpCode">Enter 6-Digit Email OTP <span
+                class="required">*</span></label>
+            <input type="text" id="inputVerifyOtpCode" class="form-control" placeholder="••••••" maxlength="6"
+              pattern="[0-9]{6}" required autofocus
+              style="text-align:center; font-size:1.9rem; letter-spacing:12px; font-weight:800; font-family:monospace; padding:0.6rem; max-width:280px; margin:0 auto;">
           </div>
 
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem; font-size:0.85rem;">
+          <div
+            style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem; font-size:0.85rem;">
             <span id="dispOtpCountdown" style="color:var(--text-muted);">Valid for 60s</span>
-            <button type="button" id="btnResendPhoneOtp" class="btn btn-link btn-sm" style="display:none; color:var(--primary-navy); padding:0; font-weight:600;" onclick="handleResendEmailOtp()">
+            <button type="button" id="btnResendPhoneOtp" class="btn btn-link btn-sm"
+              style="display:none; color:var(--primary-navy); padding:0; font-weight:600;"
+              onclick="handleResendEmailOtp()">
               🔄 Resend Code
             </button>
           </div>
 
-          <button type="button" class="btn btn-success btn-block btn-lg" id="btnSubmitVerifyOtp" onclick="handleVerifyEmailOtp(event)" style="font-size:1.05rem; padding:0.9rem; font-weight:700;">
+          <button type="button" class="btn btn-success btn-block btn-lg" id="btnSubmitVerifyOtp"
+            onclick="handleVerifyEmailOtp(event)" style="font-size:1.05rem; padding:0.9rem; font-weight:700;">
             Verify Email OTP &amp; Complete Registration 🚀
           </button>
         </form>
       </div>
 
-      <div style="text-align:center; margin-top:1.5rem; font-size:0.85rem; border-top:1px solid var(--border-color); padding-top:1rem;">
+      <div
+        style="text-align:center; margin-top:1.5rem; font-size:0.85rem; border-top:1px solid var(--border-color); padding-top:1rem;">
         <a href="index.html" style="color:var(--text-muted);">&larr; Return to Home Page</a>
       </div>
     </div>
@@ -189,36 +230,48 @@
   <!-- ==========================================
        SECTION 2: STUDENT DASHBOARD
        ========================================== -->
-  <div id="studentDashboardSection" class="container container-wide" style="display:none; padding-top: 2rem; padding-bottom: 4rem;">
-    
+  <div id="studentDashboardSection" class="container container-wide"
+    style="display:none; padding-top: 2rem; padding-bottom: 4rem;">
+
     <!-- Welcome Header Card -->
     <div class="card" style="border-left: 5px solid var(--accent-green); margin-bottom: 2rem;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
         <div>
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
-            <h1 style="font-size: 1.5rem; color: var(--primary-navy); font-weight: 800; margin:0;">Welcome, <span id="dashStudentName">Candidate</span>!</h1>
+            <h1 style="font-size: 1.5rem; color: var(--primary-navy); font-weight: 800; margin:0;">Welcome, <span
+                id="dashStudentName">Candidate</span>!</h1>
             <span id="dashStudentPlanBadge" class="badge badge-info">🆓 Free Account</span>
           </div>
-          <p style="color: var(--text-muted); font-size: 0.9rem;" id="dashStudentMetaInfo">User ID: -- | Roll: -- | Class: --</p>
+          <p style="color: var(--text-muted); font-size: 0.9rem;" id="dashStudentMetaInfo">User ID: -- | Roll: -- |
+            Class: --</p>
         </div>
-        <button class="btn btn-outline-primary btn-sm" onclick="loadStudentDashboardData()">🔄 Refresh Dashboard</button>
+        <button class="btn btn-outline-primary btn-sm" onclick="loadStudentDashboardData()">🔄 Refresh
+          Dashboard</button>
       </div>
     </div>
 
     <!-- Tab Buttons -->
-    <div style="display:flex; gap:10px; border-bottom: 2px solid var(--border-color); margin-bottom: 1.5rem; flex-wrap:wrap;">
-      <button class="btn btn-primary btn-sm" id="tabBtn-availableExams" onclick="switchStudentTab('availableExams')">📝 Available Examinations</button>
-      <button class="btn btn-outline btn-sm" id="tabBtn-myHistory" onclick="switchStudentTab('myHistory')">📊 My Results & History</button>
-      <button class="btn btn-outline btn-sm" id="tabBtn-changePassword" onclick="switchStudentTab('changePassword')">🔒 Change Password (OTP)</button>
+    <div
+      style="display:flex; gap:10px; border-bottom: 2px solid var(--border-color); margin-bottom: 1.5rem; flex-wrap:wrap;">
+      <button class="btn btn-primary btn-sm" id="tabBtn-availableExams" onclick="switchStudentTab('availableExams')">📝
+        Available Examinations</button>
+      <button class="btn btn-outline btn-sm" id="tabBtn-myHistory" onclick="switchStudentTab('myHistory')">📊 My Results
+        & History</button>
+      <button class="btn btn-outline btn-sm" id="tabBtn-changePassword" onclick="switchStudentTab('changePassword')">🔒
+        Change Password (OTP)</button>
     </div>
 
     <!-- TAB 1: AVAILABLE EXAMINATIONS -->
     <div id="studentTab-availableExams">
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:1.25rem;">
-        <button type="button" class="btn btn-primary btn-sm" id="examFilterBtn-all" onclick="setStudentExamFilter('all')">All Tests</button>
-        <button type="button" class="btn btn-outline btn-sm" id="examFilterBtn-free" onclick="setStudentExamFilter('free')">🆓 Free Tests</button>
-        <button type="button" class="btn btn-outline btn-sm" id="examFilterBtn-paid" onclick="setStudentExamFilter('paid')">💎 Paid Tests</button>
-        <button type="button" class="btn btn-outline btn-sm" id="examFilterBtn-completed" onclick="setStudentExamFilter('completed')">✓ Completed</button>
+        <button type="button" class="btn btn-primary btn-sm" id="examFilterBtn-all"
+          onclick="setStudentExamFilter('all')">All Tests</button>
+        <button type="button" class="btn btn-outline btn-sm" id="examFilterBtn-free"
+          onclick="setStudentExamFilter('free')">🆓 Free Tests</button>
+        <button type="button" class="btn btn-outline btn-sm" id="examFilterBtn-paid"
+          onclick="setStudentExamFilter('paid')">💎 Paid Tests</button>
+        <button type="button" class="btn btn-outline btn-sm" id="examFilterBtn-completed"
+          onclick="setStudentExamFilter('completed')">✓ Completed</button>
       </div>
       <div id="studentExamsList" class="features-grid" style="margin-top: 0.5rem;">
         <div style="text-align:center; padding: 3rem; grid-column: 1 / -1; color:var(--text-muted);">
@@ -247,12 +300,13 @@
                 <th>Submission Time</th>
                 <th>Marks</th>
                 <th>Percentage</th>
+                <th>Rank</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
             </thead>
             <tbody id="studentHistoryTableBody">
-              <tr><td colspan="8" style="text-align:center; padding:2rem;">No past submissions found.</td></tr>
+              <tr><td colspan="9" style="text-align:center; padding:2rem;">No past submissions found.</td></tr>
             </tbody>
           </table>
         </div>
@@ -261,31 +315,38 @@
 
     <!-- TAB 3: CHANGE PASSWORD (OTP VERIFICATION) -->
     <div id="studentTab-changePassword" style="display:none;">
-      <div class="card container-narrow" style="margin: 0 auto; border-top: 4px solid var(--primary-navy); box-shadow: var(--shadow-md);">
+      <div class="card container-narrow"
+        style="margin: 0 auto; border-top: 4px solid var(--primary-navy); box-shadow: var(--shadow-md);">
         <div class="card-header">
           <div>
             <h2 class="card-title">Change Account Password</h2>
-            <p class="card-subtitle">Update your student password using previous password verification and OTP authentication.</p>
+            <p class="card-subtitle">Update your student password using previous password verification and OTP
+              authentication.</p>
           </div>
         </div>
 
         <!-- Step 1: Password Inputs Form -->
         <div id="pwdStep1Container">
           <div class="form-group">
-            <label class="form-label" for="changeCurrentPassword">Current / Previous Password <span class="required">*</span></label>
-            <input type="password" id="changeCurrentPassword" class="form-control" placeholder="Enter your existing password" required>
+            <label class="form-label" for="changeCurrentPassword">Current / Previous Password <span
+                class="required">*</span></label>
+            <input type="password" id="changeCurrentPassword" class="form-control"
+              placeholder="Enter your existing password" required>
             <div class="form-help">You must verify your previous password before changing it.</div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="changeNewPassword">New Password <span class="required">*</span></label>
-              <input type="password" id="changeNewPassword" class="form-control" placeholder="At least 5 characters" minlength="5" required>
+              <input type="password" id="changeNewPassword" class="form-control" placeholder="At least 5 characters"
+                minlength="5" required>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="changeConfirmPassword">Confirm New Password <span class="required">*</span></label>
-              <input type="password" id="changeConfirmPassword" class="form-control" placeholder="Re-type new password" minlength="5" required>
+              <label class="form-label" for="changeConfirmPassword">Confirm New Password <span
+                  class="required">*</span></label>
+              <input type="password" id="changeConfirmPassword" class="form-control" placeholder="Re-type new password"
+                minlength="5" required>
             </div>
           </div>
 
@@ -297,9 +358,11 @@
         </div>
 
         <!-- Step 2: OTP Verification Box (Appears after Step 1) -->
-        <div id="pwdStep2Container" style="display:none; margin-top: 1.5rem; border-top: 2px dashed var(--border-color); padding-top: 1.5rem;">
-          
-          <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: var(--radius-md); padding: 1.25rem; margin-bottom: 1.5rem;">
+        <div id="pwdStep2Container"
+          style="display:none; margin-top: 1.5rem; border-top: 2px dashed var(--border-color); padding-top: 1.5rem;">
+
+          <div
+            style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: var(--radius-md); padding: 1.25rem; margin-bottom: 1.5rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
               <div>
                 <h4 style="color: var(--accent-green); font-size: 1rem; margin-bottom: 2px; font-weight:700;">
@@ -309,23 +372,27 @@
                   A 6-digit OTP has been generated for your student account.
                 </p>
               </div>
-              <div style="background:#ffffff; border:1px solid #10b981; border-radius:var(--radius-sm); padding:6px 14px; text-align:center;">
+              <div
+                style="background:#ffffff; border:1px solid #10b981; border-radius:var(--radius-sm); padding:6px 14px; text-align:center;">
                 <span style="font-size:0.75rem; color:var(--text-muted); display:block;">SECURITY CODE</span>
-                <strong id="displayOtpCode" style="font-size:1.3rem; letter-spacing:3px; color:var(--primary-navy); font-family:monospace;">------</strong>
+                <strong id="displayOtpCode"
+                  style="font-size:1.3rem; letter-spacing:3px; color:var(--primary-navy); font-family:monospace;">------</strong>
               </div>
             </div>
 
             <div style="margin-top: 0.75rem; display:flex; gap:10px; align-items:center;">
               <button class="btn btn-sm btn-outline-primary" onclick="autoFillOtp()">📋 Auto-Fill OTP Code</button>
-              <span style="font-size:0.8rem; color:var(--text-muted);" id="otpCountdownTimer">Valid for 10 minutes</span>
+              <span style="font-size:0.8rem; color:var(--text-muted);" id="otpCountdownTimer">Valid for 10
+                minutes</span>
             </div>
           </div>
 
           <!-- OTP Input -->
           <div class="form-group" style="text-align: center; max-width: 320px; margin: 0 auto 1.5rem;">
-            <label class="form-label" for="inputOtpCode" style="font-size: 0.95rem;">Enter 6-Digit Verification OTP <span class="required">*</span></label>
-            <input type="text" id="inputOtpCode" maxlength="6" class="form-control" 
-              style="font-size: 1.6rem; letter-spacing: 8px; text-align: center; font-family: monospace; font-weight: 800; border: 2px solid var(--primary-navy-light);" 
+            <label class="form-label" for="inputOtpCode" style="font-size: 0.95rem;">Enter 6-Digit Verification OTP
+              <span class="required">*</span></label>
+            <input type="text" id="inputOtpCode" maxlength="6" class="form-control"
+              style="font-size: 1.6rem; letter-spacing: 8px; text-align: center; font-family: monospace; font-weight: 800; border: 2px solid var(--primary-navy-light);"
               placeholder="000000" autofocus>
             <div class="form-help">Enter the 6-digit code shown above to finalize your password update.</div>
           </div>
@@ -333,7 +400,8 @@
           <!-- Step 2 Actions -->
           <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
             <button type="button" class="btn btn-outline" onclick="cancelOtpStep()">Cancel / Edit Inputs</button>
-            <button type="button" class="btn btn-success btn-lg" id="btnVerifyOtpSubmit" onclick="handleVerifyOtpAndChangePassword()">
+            <button type="button" class="btn btn-success btn-lg" id="btnVerifyOtpSubmit"
+              onclick="handleVerifyOtpAndChangePassword()">
               Verify OTP & Update Password ✅
             </button>
           </div>
@@ -348,7 +416,8 @@
   <!-- ==========================================
        SECTION 3: PRE-EXAM INSTRUCTIONS & START
        ========================================== -->
-  <div id="preExamSection" class="container container-narrow" style="display:none; padding-top: 3.5rem; padding-bottom: 4rem;">
+  <div id="preExamSection" class="container container-narrow"
+    style="display:none; padding-top: 3.5rem; padding-bottom: 4rem;">
     <div class="card" style="border-top: 5px solid var(--primary-navy); box-shadow: var(--shadow-lg);">
       <div style="text-align: center; margin-bottom: 1.5rem;">
         <div class="brand-logo" style="margin: 0 auto 0.75rem; width: 52px; height: 52px; font-size: 1.5rem;">B</div>
@@ -356,36 +425,46 @@
         <p style="color: var(--text-muted); font-size: 0.9rem;">Bir Academy for Competitive Examination</p>
       </div>
 
-      <div style="background: var(--bg-muted); border-radius: var(--radius-md); padding: 1.25rem; margin-bottom: 1.5rem; border: 1px solid var(--border-color);">
+      <div
+        style="background: var(--bg-muted); border-radius: var(--radius-md); padding: 1.25rem; margin-bottom: 1.5rem; border: 1px solid var(--border-color);">
         <h2 id="metaExamName" style="color: var(--primary-navy); font-size: 1.25rem; margin-bottom: 4px;">--</h2>
-        <p id="metaExamSubject" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Subject: --</p>
-        
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; font-size: 0.88rem;">
-          <div style="background:#fff; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+        <p id="metaExamSubject" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Subject: --
+        </p>
+
+        <div
+          style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; font-size: 0.88rem;">
+          <div
+            style="background:#fff; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
             ⏱️ Duration: <strong id="metaDuration">-- mins</strong>
           </div>
-          <div style="background:#fff; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+          <div
+            style="background:#fff; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
             ❓ Questions: <strong id="metaTotalQuestions">--</strong>
           </div>
-          <div style="background:#fff; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+          <div
+            style="background:#fff; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
             🎯 Marks/Q: <strong id="metaMarksPerQ">--</strong>
           </div>
-          <div style="background:#fff; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+          <div
+            style="background:#fff; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
             ⚠️ Neg. Marking: <strong id="metaNegMark">--</strong>
           </div>
         </div>
       </div>
 
-      <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 1rem; margin-bottom: 1.5rem;">
-        <h3 style="font-size:0.95rem; color:var(--primary-navy); margin-bottom:6px; font-weight:700;">Verified Candidate:</h3>
+      <div
+        style="background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 1rem; margin-bottom: 1.5rem;">
+        <h3 style="font-size:0.95rem; color:var(--primary-navy); margin-bottom:6px; font-weight:700;">Verified
+          Candidate:</h3>
         <p style="font-size:0.9rem; color:var(--text-main); margin:0;">
-          <strong>Name:</strong> <span id="regCandidateName">--</span> &nbsp;|&nbsp; 
-          <strong>User ID:</strong> <span id="regCandidateUserId">--</span> &nbsp;|&nbsp; 
+          <strong>Name:</strong> <span id="regCandidateName">--</span> &nbsp;|&nbsp;
+          <strong>User ID:</strong> <span id="regCandidateUserId">--</span> &nbsp;|&nbsp;
           <strong>Roll:</strong> <span id="regCandidateRoll">--</span>
         </p>
       </div>
 
-      <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius-md); padding: 1rem 1.25rem; margin-bottom: 1.75rem;">
+      <div
+        style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius-md); padding: 1rem 1.25rem; margin-bottom: 1.75rem;">
         <h4 style="color: #b45309; font-size: 0.95rem; margin-bottom: 0.5rem;">📋 Examination Guidelines:</h4>
         <ul style="font-size: 0.85rem; color: #78350f; margin-left: 1.25rem; line-height: 1.6;">
           <li>Questions are presented <strong>one question at a time</strong>.</li>
@@ -406,23 +485,25 @@
        SECTION 4: ACTIVE EXAMINATION INTERFACE
        ========================================== -->
   <div id="examInterfaceSection" style="display: none;">
-    
+
     <header class="exam-header">
       <div class="container exam-header-inner">
         <div class="exam-meta">
           <h2 id="topExamName">Examination Title</h2>
           <p id="topStudentDetails">Candidate: -- | ID: --</p>
         </div>
-        
+
         <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
           <div class="security-indicator-pill" style="background:#ffffff; color:#047857;">
             <span class="pulse-dot"></span>
             <span>🛡️ Anti-Cheating Active</span>
           </div>
-          <button class="btn btn-outline btn-sm" onclick="toggleFullscreen()" style="color: var(--primary-navy); border-color: var(--border-color); font-size: 0.8rem; padding: 4px 10px;">
+          <button class="btn btn-outline btn-sm" onclick="toggleFullscreen()"
+            style="color: var(--primary-navy); border-color: var(--border-color); font-size: 0.8rem; padding: 4px 10px;">
             ⛶ Fullscreen
           </button>
-          <div class="exam-timer-box" id="timerBox" title="Countdown timer in minutes — test submits automatically at 00:00">
+          <div class="exam-timer-box" id="timerBox"
+            title="Countdown timer in minutes — test submits automatically at 00:00">
             <span class="timer-label" id="timerLabel">⏱️ Time Left</span>
             <span class="timer-digits" id="timerDigits">00:00 min</span>
           </div>
@@ -431,7 +512,7 @@
     </header>
 
     <main class="container exam-layout">
-      
+
       <!-- Left: Active Question Card -->
       <section class="question-card exam-lockdown" id="questionCard">
         <div class="question-top-bar">
@@ -451,7 +532,8 @@
           </div>
 
           <div class="exam-controls-right">
-            <button class="btn btn-outline btn-sm" id="btnReview" onclick="toggleReviewCurrentQuestion()">🏷️ Mark for Review</button>
+            <button class="btn btn-outline btn-sm" id="btnReview" onclick="toggleReviewCurrentQuestion()">🏷️ Mark for
+              Review</button>
             <button class="btn btn-success" onclick="openSubmitModal()">Submit Examination</button>
           </div>
         </div>
@@ -462,9 +544,12 @@
         <h3>Question Overview</h3>
 
         <div class="palette-legend">
-          <div class="legend-item"><span class="legend-color legend-answered"></span> Answered (<span id="countAnswered">0</span>)</div>
-          <div class="legend-item"><span class="legend-color legend-unanswered"></span> Unanswered (<span id="countUnanswered">0</span>)</div>
-          <div class="legend-item"><span class="legend-color legend-review"></span> Review (<span id="countReview">0</span>)</div>
+          <div class="legend-item"><span class="legend-color legend-answered"></span> Answered (<span
+              id="countAnswered">0</span>)</div>
+          <div class="legend-item"><span class="legend-color legend-unanswered"></span> Unanswered (<span
+              id="countUnanswered">0</span>)</div>
+          <div class="legend-item"><span class="legend-color legend-review"></span> Review (<span
+              id="countReview">0</span>)</div>
           <div class="legend-item"><span class="legend-color legend-current"></span> Current</div>
         </div>
 
@@ -477,41 +562,62 @@
   <!-- ==========================================
        SECTION 5: SUBMISSION SUCCESS SCREEN
        ========================================== -->
-  <div id="submissionSuccessSection" class="container container-narrow" style="display: none; padding-top: 4.5rem; padding-bottom: 5rem;">
-    <div class="card" style="text-align: center; padding: 3rem 2rem; border-top: 5px solid var(--accent-green); box-shadow: var(--shadow-lg);">
-      <div style="width: 72px; height: 72px; background: var(--accent-green-bg); color: var(--accent-green); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; margin: 0 auto 1.5rem;">
+  <div id="submissionSuccessSection" class="container container-narrow"
+    style="display: none; padding-top: 4.5rem; padding-bottom: 5rem;">
+    <div class="card"
+      style="text-align: center; padding: 3rem 2rem; border-top: 5px solid var(--accent-green); box-shadow: var(--shadow-lg);">
+      <div
+        style="width: 72px; height: 72px; background: var(--accent-green-bg); color: var(--accent-green); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; margin: 0 auto 1.5rem;">
         ✓
       </div>
 
-      <h1 id="confirmSuccessHeading" style="color: var(--primary-navy); font-size: 1.7rem; font-weight: 800; margin-bottom: 0.5rem;">
+      <h1 id="confirmSuccessHeading"
+        style="color: var(--primary-navy); font-size: 1.7rem; font-weight: 800; margin-bottom: 0.5rem;">
         Examination Submitted Successfully!
       </h1>
 
-      <p id="confirmSuccessSubtitle" style="color: var(--text-muted); font-size: 1.05rem; max-width: 550px; margin: 0 auto 1.5rem;">
+      <p id="confirmSuccessSubtitle"
+        style="color: var(--text-muted); font-size: 1.05rem; max-width: 550px; margin: 0 auto 1.5rem;">
         Your answers have been recorded securely and evaluated. Review your score summary below.
       </p>
 
-      <div id="confirmScoreSummaryGrid" style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-width: 480px; margin: 0 auto 1.25rem;">
+      <div id="confirmScoreSummaryGrid"
+        style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-width: 480px; margin: 0 auto 1.25rem;">
         <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius-md); padding: 1rem;">
-          <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #1e40af; margin-bottom: 4px;">Marks Obtained</div>
+          <div
+            style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #1e40af; margin-bottom: 4px;">
+            Marks Obtained</div>
           <div style="font-size: 1.55rem; font-weight: 800; color: var(--primary-navy);">
             <span id="confirmMarksObtained">0</span>
-            <span style="font-size: 1rem; font-weight: 600; color: var(--text-muted);">/ <span id="confirmTotalMarks">0</span></span>
+            <span style="font-size: 1rem; font-weight: 600; color: var(--text-muted);">/ <span
+                id="confirmTotalMarks">0</span></span>
           </div>
         </div>
         <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: var(--radius-md); padding: 1rem;">
-          <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #065f46; margin-bottom: 4px;">Percentage</div>
+          <div
+            style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #065f46; margin-bottom: 4px;">
+            Percentage</div>
           <div id="confirmPercentage" style="font-size: 1.55rem; font-weight: 800; color: var(--accent-green);">0%</div>
+        </div>
+        <div style="background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: var(--radius-md); padding: 1rem;">
+          <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #5b21b6; margin-bottom: 4px;">Your Rank</div>
+          <div id="confirmRank" style="font-size: 1.45rem; font-weight: 800; color: #4c1d95;">--</div>
+        </div>
+        <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius-md); padding: 1rem;">
+          <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #92400e; margin-bottom: 4px;">Students Participated</div>
+          <div id="confirmTotalParticipants" style="font-size: 1.45rem; font-weight: 800; color: #b45309;">--</div>
         </div>
       </div>
 
-      <div style="display:flex; justify-content:center; gap: 10px; flex-wrap: wrap; max-width: 480px; margin: 0 auto 1.5rem; font-size: 0.85rem;">
+      <div
+        style="display:flex; justify-content:center; gap: 10px; flex-wrap: wrap; max-width: 480px; margin: 0 auto 1.5rem; font-size: 0.85rem;">
         <span class="badge badge-success">Correct: <strong id="confirmCorrectCount">0</strong></span>
         <span class="badge badge-danger">Incorrect: <strong id="confirmIncorrectCount">0</strong></span>
         <span class="badge badge-info">Unanswered: <strong id="confirmUnansweredCount">0</strong></span>
       </div>
 
-      <div style="background: var(--bg-muted); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 1.5rem; text-align: left; max-width: 480px; margin: 0 auto 2rem;">
+      <div
+        style="background: var(--bg-muted); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 1.5rem; text-align: left; max-width: 480px; margin: 0 auto 2rem;">
         <div style="display:flex; justify-content:space-between; margin-bottom: 8px; font-size: 0.95rem;">
           <span style="color:var(--text-muted);">Candidate Name:</span>
           <strong id="confirmStudentName">--</strong>
@@ -526,17 +632,22 @@
         </div>
         <div style="display:flex; justify-content:space-between; margin-bottom: 8px; font-size: 0.95rem;">
           <span style="color:var(--text-muted);">Submission Reference ID:</span>
-          <code id="confirmSubmissionId" style="font-weight: 800; color: var(--primary-navy); font-size: 1rem;">--</code>
+          <code id="confirmSubmissionId"
+            style="font-weight: 800; color: var(--primary-navy); font-size: 1rem;">--</code>
         </div>
-        <div style="display:flex; justify-content:space-between; font-size: 0.85rem; color: var(--text-muted); margin-top: 10px; border-top: 1px solid var(--border-color); padding-top: 8px;">
+        <div
+          style="display:flex; justify-content:space-between; font-size: 0.85rem; color: var(--text-muted); margin-top: 10px; border-top: 1px solid var(--border-color); padding-top: 8px;">
           <span>Submission Time:</span>
           <span id="confirmSubmissionDate">--</span>
         </div>
       </div>
 
       <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;">
-        <button class="btn btn-outline" onclick="copyReferenceId()">📋 Copy Reference Code</button>
-        <button class="btn btn-primary" onclick="returnToStudentDashboard()">Return to Dashboard &rarr;</button>
+        <button type="button" class="btn btn-success" id="btnViewPostSubmitAnswerKey"
+          onclick="viewPostSubmitAnswerKey(this)">👁️ View Answer Key</button>
+        <button type="button" class="btn btn-outline" onclick="copyReferenceId()">📋 Copy Reference Code</button>
+        <button type="button" class="btn btn-primary" onclick="returnToStudentDashboard()">Return to Dashboard
+          &rarr;</button>
       </div>
     </div>
   </div>
@@ -550,12 +661,15 @@
         Are you sure you want to finish and submit your answers?
       </p>
 
-      <div style="background: var(--bg-muted); border-radius: var(--radius-md); padding: 1.25rem; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 1.75rem;">
-        <div style="background:#fff; padding:10px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+      <div
+        style="background: var(--bg-muted); border-radius: var(--radius-md); padding: 1.25rem; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 1.75rem;">
+        <div
+          style="background:#fff; padding:10px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
           <div style="font-size:0.8rem; color:var(--text-muted);">ANSWERED</div>
           <div style="font-size:1.4rem; font-weight:800; color:var(--accent-green);" id="modalCountAnswered">0</div>
         </div>
-        <div style="background:#fff; padding:10px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+        <div
+          style="background:#fff; padding:10px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
           <div style="font-size:0.8rem; color:var(--text-muted);">UNANSWERED</div>
           <div style="font-size:1.4rem; font-weight:800; color:var(--accent-red);" id="modalCountUnanswered">0</div>
         </div>
@@ -563,29 +677,37 @@
 
       <div style="display:flex; justify-content:center; gap:10px;">
         <button class="btn btn-outline" onclick="hideModal('submitConfirmModal')">Return to Exam</button>
-        <button class="btn btn-success" id="btnFinalSubmit" onclick="submitExamFinal(false)">Yes, Submit Final Exam</button>
+        <button class="btn btn-success" id="btnFinalSubmit" onclick="submitExamFinal(false)">Yes, Submit Final
+          Exam</button>
       </div>
     </div>
   </div>
 
   <!-- SECURITY VIOLATION WARNING MODAL -->
   <div class="modal-backdrop" id="securityWarningModal" style="z-index: 99999;">
-    <div class="modal-content" style="max-width: 500px; text-align: center; border-top: 5px solid #dc2626; box-shadow: var(--shadow-xl);">
+    <div class="modal-content"
+      style="max-width: 500px; text-align: center; border-top: 5px solid #dc2626; box-shadow: var(--shadow-xl);">
       <div style="font-size: 2.75rem; margin-bottom: 0.5rem;">🚨</div>
       <h3 style="color: #991b1b; font-size: 1.35rem; margin-bottom: 0.5rem;">Security Violation Warning</h3>
-      <p style="color: var(--text-dark); font-weight: 600; margin-bottom: 1rem; font-size: 0.95rem;" id="securityViolationReason">
+      <p style="color: var(--text-dark); font-weight: 600; margin-bottom: 1rem; font-size: 0.95rem;"
+        id="securityViolationReason">
         Tab switch or window blur detected.
       </p>
-      
-      <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: var(--radius-md); padding: 1.25rem; margin-bottom: 1.5rem;">
-        <div style="font-size: 0.8rem; color: #991b1b; font-weight: bold; letter-spacing: 0.5px; margin-bottom: 4px;">VIOLATION COUNT</div>
+
+      <div
+        style="background: #fef2f2; border: 1px solid #fecaca; border-radius: var(--radius-md); padding: 1.25rem; margin-bottom: 1.5rem;">
+        <div style="font-size: 0.8rem; color: #991b1b; font-weight: bold; letter-spacing: 0.5px; margin-bottom: 4px;">
+          VIOLATION COUNT</div>
         <div style="font-size: 2rem; font-weight: 800; color: #dc2626;" id="securityViolationCountDisplay">1 / 3</div>
         <p style="font-size: 0.82rem; color: #7f1d1d; margin-top: 8px; line-height: 1.45;">
-          This examination is actively proctored. Switching tabs, opening applications, or minimizing this window is strictly monitored. If you exceed <strong>3 violations</strong>, your examination will be terminated and submitted immediately.
+          This examination is actively proctored. Switching tabs, opening applications, or minimizing this window is
+          strictly monitored. If you exceed <strong>3 violations</strong>, your examination will be terminated and
+          submitted immediately.
         </p>
       </div>
 
-      <button class="btn btn-primary" style="background:#dc2626; border-color:#dc2626; width: 100%;" onclick="acknowledgeSecurityWarning()">
+      <button class="btn btn-primary" style="background:#dc2626; border-color:#dc2626; width: 100%;"
+        onclick="acknowledgeSecurityWarning()">
         I Understand &amp; Resume Examination
       </button>
     </div>
@@ -600,10 +722,12 @@
         This mock test is reserved for Paid students.
       </p>
       <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem; line-height: 1.5;">
-        Your account is currently on the <strong>🆓 Free Plan</strong>. Contact Bir Academy administration with your User ID below to upgrade your account to <strong>💎 Paid Member</strong> and unlock all paid mock tests.
+        Your account is currently on the <strong>🆓 Free Plan</strong>. Contact Bir Academy administration with your
+        User ID below to upgrade your account to <strong>💎 Paid Member</strong> and unlock all paid mock tests.
       </p>
 
-      <div style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:var(--radius-md); padding:1rem; margin-bottom:1.25rem;">
+      <div
+        style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:var(--radius-md); padding:1rem; margin-bottom:1.25rem;">
         <div style="font-size:0.78rem; color:#6d28d9; font-weight:700; margin-bottom:4px;">YOUR STUDENT USER ID</div>
         <code id="lockedStudentUserId" style="font-size:1.25rem; font-weight:800; color:#4c1d95;">--</code>
       </div>
@@ -617,12 +741,12 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=2.9"></script>
-  <script src="script.js?v=2.9"></script>
+  <script src="config.js?v=3.3"></script>
+  <script src="script.js?v=3.3"></script>
   <script>
     // Ensure showToast is always available even before script.js completes
     if (typeof showToast === "undefined") {
-      window.showToast = function(msg, type = "info") {
+      window.showToast = function (msg, type = "info") {
         console.log(`[Toast ${type}]:`, msg);
       };
     }
@@ -695,7 +819,7 @@
       document.getElementById("preExamSection").style.display = "none";
       document.getElementById("examInterfaceSection").style.display = "none";
       document.getElementById("submissionSuccessSection").style.display = "none";
-      
+
       // Top Nav Profile
       document.getElementById("studentProfilePill").style.display = "block";
       document.getElementById("btnStudentLogout").style.display = "block";
@@ -704,7 +828,7 @@
 
       // Dashboard Header
       document.getElementById("dashStudentName").innerText = currentStudent.studentName;
-      document.getElementById("dashStudentMetaInfo").innerText = 
+      document.getElementById("dashStudentMetaInfo").innerText =
         `User ID: ${currentStudent.userId} | Roll: ${currentStudent.rollNumber || 'N/A'} | Batch: ${currentStudent.classBatch || 'General'}`;
       updateStudentPlanBadge();
 
@@ -996,7 +1120,7 @@
       }
 
       generatedEmailOtp = String(Math.floor(100000 + Math.random() * 900000));
-      
+
       try {
         const { emailDispatched } = await dispatchVerificationEmail(
           currentPendingEmail,
@@ -1196,7 +1320,7 @@
         if (res.success) {
           generatedOtp = res.otp;
           document.getElementById("displayOtpCode").innerText = res.otp;
-          document.getElementById("otpContactNotice").innerText = 
+          document.getElementById("otpContactNotice").innerText =
             `A 6-digit OTP has been generated for your account (${currentStudent.studentName} - ${currentStudent.userId}).`;
 
           document.getElementById("changeCurrentPassword").disabled = true;
@@ -1233,7 +1357,7 @@
       document.getElementById("changeCurrentPassword").disabled = false;
       document.getElementById("changeNewPassword").disabled = false;
       document.getElementById("changeConfirmPassword").disabled = false;
-      
+
       const btn = document.getElementById("btnRequestOtp");
       if (btn) {
         btn.disabled = false;
@@ -1294,7 +1418,7 @@
 
         if (res.success) {
           showToast(res.message || "Password changed successfully!", "success", 5000);
-          
+
           document.getElementById("changeCurrentPassword").value = "";
           document.getElementById("changeNewPassword").value = "";
           document.getElementById("changeConfirmPassword").value = "";
@@ -1419,13 +1543,18 @@
         let actionBtn = "";
         if (alreadySubmitted) {
           actionBtn = `
-            <div style="display:flex; gap:8px;">
-              <span class="badge badge-success" style="padding:0.6rem 1rem; width:100%; justify-content:center; font-size:0.9rem;">
-                ✓ Submitted
-              </span>
-              <a href="results.html?examId=${encodeURIComponent(exam.examId)}&query=${encodeURIComponent(currentStudent.userId)}" class="btn btn-outline btn-sm" style="white-space:nowrap;">
-                View Result
-              </a>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; gap:8px;">
+                <span class="badge badge-success" style="padding:0.6rem 1rem; width:100%; justify-content:center; font-size:0.9rem;">
+                  ✓ Submitted
+                </span>
+                <a href="results.html?examId=${encodeURIComponent(exam.examId)}&query=${encodeURIComponent(currentStudent.userId)}" class="btn btn-outline btn-sm" style="white-space:nowrap;">
+                  View Result
+                </a>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm btn-block" onclick="viewAnswerKey('${escapeHtml(exam.examId)}', '${escapeHtml(currentStudent.userId)}', '${escapeHtml(matchedSub.submissionId || '')}', this)">
+                👁️ View Answer Key
+              </button>
             </div>
           `;
         } else if (isLocked) {
@@ -1442,6 +1571,9 @@
           `;
         }
 
+        const rankText = matchedSub && matchedSub.rank ? `#${matchedSub.rank} / ${matchedSub.totalParticipants || 1}` : '--';
+        const participantCount = matchedSub && matchedSub.totalParticipants ? matchedSub.totalParticipants : (exam.totalParticipants ?? 0);
+
         const obtainedScoreBox = matchedSub ? `
               <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:1rem; padding:10px; border-radius:var(--radius-sm); background:#ecfdf5; border:1px solid #a7f3d0;">
                 <div>
@@ -1451,6 +1583,14 @@
                 <div>
                   <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#065f46;">Percentage</div>
                   <div style="font-size:1.05rem; font-weight:800; color:var(--accent-green);">${matchedSub.percentage ?? 0}%</div>
+                </div>
+                <div style="border-top:1px solid #a7f3d0; padding-top:6px;">
+                  <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#5b21b6;">Your Rank</div>
+                  <div style="font-size:1rem; font-weight:800; color:#4c1d95;">${rankText}</div>
+                </div>
+                <div style="border-top:1px solid #a7f3d0; padding-top:6px;">
+                  <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#92400e;">Participated</div>
+                  <div style="font-size:1rem; font-weight:800; color:#b45309;">${participantCount} Student${participantCount === 1 ? '' : 's'}</div>
                 </div>
               </div>
             ` : '';
@@ -1472,6 +1612,7 @@
               <div>❓ Questions: <strong>${exam.totalQuestions || 'N/A'}</strong></div>
               <div>🎯 Total Marks: <strong>${exam.totalMarks || (exam.totalQuestions * exam.marksPerQuestion)}</strong></div>
               <div>⚠️ Neg Mark: <strong>${exam.negativeMarking ? `-${exam.negativeMarking}` : 'None'}</strong></div>
+              <div style="grid-column: 1 / -1;">👥 Participated: <strong>${exam.totalParticipants ?? 0} Student${(exam.totalParticipants ?? 0) === 1 ? '' : 's'}</strong></div>
             </div>
 
             ${obtainedScoreBox}
@@ -1485,26 +1626,31 @@
     function renderStudentHistory() {
       const tbody = document.getElementById("studentHistoryTableBody");
       if (studentSubmissions.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:2rem; color:var(--text-muted);">You haven't participated in any examinations yet.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:2rem; color:var(--text-muted);">You haven't participated in any examinations yet.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = studentSubmissions.map(s => {
         const isPub = s.resultPublished;
-        const resultBadge = isPub 
-          ? `<span class="badge badge-success">Published</span>` 
+        const resultBadge = isPub
+          ? `<span class="badge badge-success">Published</span>`
           : `<span class="badge badge-info">Evaluated</span>`;
-        
+
         const marksVal = (s.marksObtained !== null && typeof s.marksObtained !== "undefined") ? s.marksObtained : 0;
         const totalMarksVal = (s.totalMarks !== null && typeof s.totalMarks !== "undefined") ? s.totalMarks : 100;
         const percentVal = (s.percentage !== null && typeof s.percentage !== "undefined") ? s.percentage : 0;
 
         const marksDisplay = `<strong>${marksVal}</strong> / ${totalMarksVal}`;
         const percentDisplay = `<strong>${percentVal}%</strong>`;
+        const rankDisplay = s.rank
+          ? `<strong>#${s.rank}</strong> <span style="font-size:0.8rem; color:var(--text-muted);">of ${s.totalParticipants || 1}</span>`
+          : `<span style="color:var(--text-muted);">--</span>`;
 
         const viewBtn = isPub
           ? `<a href="results.html?examId=${encodeURIComponent(s.examId)}&query=${encodeURIComponent(currentStudent.userId)}" class="btn btn-outline-primary btn-sm">Scorecard</a>`
           : `<button class="btn btn-outline btn-sm" disabled title="Official detailed scorecard unlocks once published by teacher">Draft</button>`;
+
+        const answerKeyBtn = `<button type="button" class="btn btn-success btn-sm" onclick="viewAnswerKey('${escapeHtml(s.examId)}', '${escapeHtml(currentStudent.userId)}', '${escapeHtml(s.submissionId || '')}', this)">👁️ Answer Key</button>`;
 
         return `
           <tr>
@@ -1514,8 +1660,9 @@
             <td><span style="font-size:0.85rem; color:var(--text-muted);">${s.submissionDate}</span></td>
             <td>${marksDisplay}</td>
             <td>${percentDisplay}</td>
+            <td>${rankDisplay}</td>
             <td>${resultBadge}</td>
-            <td>${viewBtn}</td>
+            <td style="display:flex; gap:6px; flex-wrap:wrap;">${viewBtn}${answerKeyBtn}</td>
           </tr>
         `;
       }).join("");
@@ -1583,7 +1730,7 @@
           markedForReview: Array.from(markedForReview),
           currentIndex
         }));
-      } catch (e) {}
+      } catch (e) { }
     }
 
     function getSavedExamSession(examId, userId) {
@@ -1594,14 +1741,14 @@
         if (parsed && parsed.examId === examId && parsed.userId === userId && parsed.examEndTime) {
           return parsed;
         }
-      } catch (e) {}
+      } catch (e) { }
       return null;
     }
 
     function clearActiveExamSession() {
       try {
         sessionStorage.removeItem(CONFIG.STORAGE_KEYS.ACTIVE_EXAM_SESSION);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     function beginExam() {
@@ -1663,23 +1810,23 @@
       // Request fullscreen for proctored environment
       try {
         if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-          document.documentElement.requestFullscreen().catch(() => {});
+          document.documentElement.requestFullscreen().catch(() => { });
         }
-      } catch (e) {}
+      } catch (e) { }
 
       // Tab visibility & Window focus tracking
       document.addEventListener("visibilitychange", handleVisibilityChange);
       window.addEventListener("blur", handleWindowBlur);
       document.addEventListener("fullscreenchange", handleFullscreenChange);
-      
+
       // Prevent context menu (right click)
       document.addEventListener("contextmenu", handleContextMenu);
-      
+
       // Prevent copy, cut, paste
       document.addEventListener("copy", handleClipboard);
       document.addEventListener("cut", handleClipboard);
       document.addEventListener("paste", handleClipboard);
-      
+
       // Prevent developer shortcuts
       document.addEventListener("keydown", handleKeydownBlocker);
       window.addEventListener("focus", syncExamTimer);
@@ -1733,14 +1880,14 @@
 
     function handleKeydownBlocker(e) {
       if (!examLockdownActive || hasSubmitted) return;
-      
+
       // F12 inspection
       if (e.key === "F12" || e.keyCode === 123) {
         e.preventDefault();
         triggerSecurityViolation("Developer inspection tools (F12) are restricted.");
         return;
       }
-      
+
       // Ctrl+Shift+I / J / C (DevTools)
       if (e.ctrlKey && e.shiftKey && (e.key === "I" || e.key === "i" || e.key === "J" || e.key === "j" || e.key === "C" || e.key === "c")) {
         e.preventDefault();
@@ -1758,7 +1905,7 @@
 
     function triggerSecurityViolation(reason) {
       if (!examLockdownActive || hasSubmitted || violationCooldown) return;
-      
+
       violationCooldown = true;
       setTimeout(() => { violationCooldown = false; }, 2000); // Debounce consecutive notifications
 
@@ -1789,17 +1936,17 @@
       hideModal("securityWarningModal");
       try {
         if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-          document.documentElement.requestFullscreen().catch(() => {});
+          document.documentElement.requestFullscreen().catch(() => { });
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     function toggleFullscreen() {
       if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
+        document.documentElement.requestFullscreen().catch(() => { });
       } else {
         if (document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
+          document.exitFullscreen().catch(() => { });
         }
       }
     }
@@ -1839,10 +1986,10 @@
       const mins = Math.floor(secondsRemaining / 60);
       const secs = secondsRemaining % 60;
       const displayStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} min`;
-      
+
       const timerDigits = document.getElementById("timerDigits");
       const timerBox = document.getElementById("timerBox");
-      
+
       if (timerDigits) timerDigits.innerText = displayStr;
 
       if (timerBox) {
@@ -2053,6 +2200,8 @@
           document.getElementById("confirmMarksObtained").innerText = (res.marksObtained ?? 0);
           document.getElementById("confirmTotalMarks").innerText = (res.totalMarks ?? fallbackTotal ?? 0);
           document.getElementById("confirmPercentage").innerText = `${res.percentage ?? 0}%`;
+          document.getElementById("confirmRank").innerText = res.rank ? `#${res.rank}` : '--';
+          document.getElementById("confirmTotalParticipants").innerText = res.totalParticipants ?? 1;
           document.getElementById("confirmCorrectCount").innerText = (res.correctAnswers ?? 0);
           document.getElementById("confirmIncorrectCount").innerText = (res.incorrectAnswers ?? 0);
           document.getElementById("confirmUnansweredCount").innerText = (res.unanswered ?? 0);
@@ -2062,6 +2211,12 @@
           document.getElementById("confirmExamName").innerText = res.examName || activeExamData.examName;
           document.getElementById("confirmSubmissionId").innerText = res.submissionId;
           document.getElementById("confirmSubmissionDate").innerText = res.submissionDate || new Date().toLocaleString();
+
+          window.lastSubmittedExamMeta = {
+            examId: activeExamData.examId,
+            userId: currentStudent.userId,
+            submissionId: res.submissionId
+          };
 
           showToast(isAutoSubmit && autoReason === "timer" ? "Time up! Exam auto-submitted successfully." : "Examination submitted successfully!", "success", 5000);
         } else {
@@ -2080,6 +2235,19 @@
       }
     }
 
+    function viewPostSubmitAnswerKey(btn) {
+      if (!window.lastSubmittedExamMeta) {
+        showToast("Submission details not found. Please view it from your dashboard.", "warning");
+        return;
+      }
+      viewAnswerKey(
+        window.lastSubmittedExamMeta.examId,
+        window.lastSubmittedExamMeta.userId,
+        window.lastSubmittedExamMeta.submissionId,
+        btn
+      );
+    }
+
     function copyReferenceId() {
       const code = document.getElementById("confirmSubmissionId").innerText;
       navigator.clipboard.writeText(code).then(() => {
@@ -2093,4 +2261,5 @@
     });
   </script>
 </body>
+
 </html>
